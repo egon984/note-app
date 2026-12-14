@@ -7,7 +7,7 @@ Markdown notes with checklists, stored in a private GitHub repository and usable
 - **Colours**: a note's colour is kept in its own file, in a front matter line (`color: "#fff3a3"`). The exact colour is used in both themes; the text is black or white, whichever contrasts more.
 - **Offline**: the page and a copy of the notes stay on the device; changes made without a connection are sent when it comes back. If the same note changed elsewhere meanwhile, the page asks which version to keep.
 
-- **Import / export**: one note as `.md` (note menu), all notes or the notes of a tag as a `.zip` (⋮ menus); import `.md`/`.txt` files or a `.zip` (also from other apps, e.g. an Obsidian vault). On the phone exports open the share sheet (Save to Files, AirDrop…).
+- **Import / export**: one note as `.md` (note menu), the notes of a tag or a selection as a `.zip`, or the **whole archive** (⋮ in the tags bar): notes, trash, custom order and app settings, described by `.note-app.json` — never the token. Import `.md`/`.txt` files, a `.zip` from other apps (e.g. an Obsidian vault), or a whole archive, which is restored after a confirmation. On the phone exports open the share sheet (Save to Files, AirDrop…).
 
 - **Selection & trash**: select several notes (Ctrl/⌘+click, Shift+click, long press on the phone, or ⋮ → Select notes) to move them to the trash, add tags, change colour or export them. The trash is the hidden `.trash/` folder of the notes repository: it never empties by itself; notes can be restored to where they were or deleted for good.
 

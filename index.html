@@ -559,6 +559,9 @@ const IT = {
   'Separator': 'Separatore', 'Move up': 'Sposta su', 'Move down': 'Sposta giù',
   'Reorder the notes': 'Riordina le note', 'Alphabetical order': 'Ordine alfabetico', 'Custom order': 'Ordine personalizzato',
   'Drag the notes to reorder them': 'Trascina le note per riordinarle',
+  'Export the whole archive (.zip)': 'Esporta tutto l’archivio (.zip)', 'Restore this archive?': 'Ripristinare questo archivio?',
+  'It contains {0}.': 'Contiene {0}.', 'Exported on {0}.': 'Esportato il {0}.', '{0} notes': '{0} note', '{0} in the trash': '{0} nel cestino',
+  'the custom order': 'l’ordine personalizzato', 'the settings': 'le impostazioni', 'Archive restored: {0} notes': 'Archivio ripristinato: {0} note',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -2095,6 +2098,7 @@ function deliver(file) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
+const MANIFEST = '.note-app.json';
 function exportNotes(list, { single = false, name = '' } = {}) {
   commitEditor();
   if (!list.length) { toast(t('No notes to export')); return; }
@@ -2106,32 +2110,76 @@ function exportNotes(list, { single = false, name = '' } = {}) {
   const zip = makeZip(list.map(r => ({ name: r.path, text: r.text })));
   deliver(new File([zip], `${cleanName(name) || t('Notes')} ${stamp()}.zip`, { type: 'application/zip' }));
 }
+// the whole archive: notes, trash, custom order and the app settings (never the token)
+function exportArchive() {
+  commitEditor();
+  const files = [...visible(), ...trashed()].map(r => ({ name: r.path, text: r.text }));
+  const ord = notes.get(ORDER_PATH);
+  if (ord && !ord.deleted) files.push({ name: ORDER_PATH, text: ord.text });
+  files.push({ name: MANIFEST, text: JSON.stringify({
+    app: 'note-app', version: 1, exported: new Date().toISOString(), repository: cfg.repo,
+    notes: visible().length, trash: trashed().length,
+    settings: { language: LS.get('lang', 'system') },
+  }, null, 1) + '\n' });
+  deliver(new File([makeZip(files)], `${t('Notes')} ${stamp()}.zip`, { type: 'application/zip' }));
+}
 const TEXT_EXT = /\.(md|markdown|mdown|txt|text)$/i;
 async function importFiles(fileList) {
   const found = []; let skipped = 0;
   const dec = new TextDecoder();
-  const add = (name, bytes) => {
+  let archive = null; // a full archive exported by this app: its manifest, order and settings
+  const add = (name, bytes, inArchive = false) => {
     const parts = name.replace(/\\/g, '/').split('/').filter(Boolean);
-    if (parts.some(x => x.startsWith('.') || x === '__MACOSX')) return;
+    const hidden = parts.some((x, i) => (x.startsWith('.') && !(inArchive && i === 0 && x === '.trash')) || x === '__MACOSX');
+    if (hidden) return;
     if (!TEXT_EXT.test(name)) { skipped++; return; }
     const title = cleanName(parts.pop().replace(TEXT_EXT, ''));
     if (!title) { skipped++; return; }
-    const dir = parts.map(cleanName).filter(Boolean).join('/');
-    found.push({ path: joinPath(dir, title), text: dec.decode(bytes).replace(/^﻿/, '') });
+    const dir = parts.map((x, i) => inArchive && i === 0 && x === '.trash' ? x : cleanName(x)).filter(Boolean).join('/');
+    found.push({ path: joinPath(dir, title), text: dec.decode(bytes).replace(/^﻿/, ''), archived: inArchive });
   };
   for (const f of fileList) {
     try {
       const buf = await f.arrayBuffer();
       if (/\.zip$/i.test(f.name) || (new DataView(buf).byteLength > 4 && new DataView(buf).getUint32(0, true) === 0x04034b50)) {
-        for (const z of await readZip(buf)) { if (z.skipped) skipped++; else add(z.name, z.bytes); }
+        const entries = await readZip(buf);
+        const man = entries.find(z => !z.skipped && /(^|\/)\.note-app\.json$/.test(z.name));
+        if (man) {
+          const prefix = man.name.slice(0, man.name.length - MANIFEST.length); // the archive may sit inside a folder
+          let info = {};
+          try { info = JSON.parse(dec.decode(man.bytes)); } catch {}
+          archive = { info, order: null };
+          for (const z of entries) {
+            if (z.skipped) { skipped++; continue; }
+            if (!z.name.startsWith(prefix)) continue;
+            const rel = z.name.slice(prefix.length);
+            if (rel === MANIFEST) continue;
+            if (rel === ORDER_PATH) { archive.order = dec.decode(z.bytes); continue; }
+            add(rel, z.bytes, true);
+          }
+        } else for (const z of entries) { if (z.skipped) skipped++; else add(z.name, z.bytes); }
       } else add(f.name, new Uint8Array(buf));
     } catch (e) { console.error(e); toast(t('This file could not be read: {0}', f.name), true); }
   }
   const skippedTxt = skipped === 1 ? t('1 file skipped (not text or Markdown)') : t('{0} files skipped (not text or Markdown)', skipped);
-  if (!found.length) { toast(skipped ? skippedTxt : t('No notes found in the chosen files'), true); return; }
+  if (!found.length && !archive) { toast(skipped ? skippedTxt : t('No notes found in the chosen files'), true); return; }
   // archives from other apps usually wrap everything in one folder: that folder is not a tag
-  const tops = new Set(found.map(f => f.path.includes('/') ? f.path.split('/')[0] : ''));
-  if (tops.size === 1 && !tops.has('')) for (const f of found) f.path = f.path.slice(f.path.indexOf('/') + 1);
+  const loose = found.filter(f => !f.archived);
+  const tops = new Set(loose.map(f => f.path.includes('/') ? f.path.split('/')[0] : ''));
+  if (loose.length && tops.size === 1 && !tops.has('')) for (const f of loose) f.path = f.path.slice(f.path.indexOf('/') + 1);
+  if (archive) {
+    const inTrashCount = found.filter(f => f.path.startsWith(TRASH_DIR)).length;
+    const parts = [t('{0} notes', found.length - inTrashCount)];
+    if (inTrashCount) parts.push(t('{0} in the trash', inTrashCount));
+    if (archive.order && parseOrder(archive.order).mode === 'manual') parts.push(t('the custom order'));
+    if (archive.info.settings) parts.push(t('the settings'));
+    const go = await ask({
+      title: t('Restore this archive?'),
+      text: t('It contains {0}.', parts.join(', ')) + (archive.info.exported ? ' ' + t('Exported on {0}.', new Date(archive.info.exported).toLocaleString(lang)) : ''),
+      buttons: [{ label: t('Cancel'), value: null }, { label: t('Restore'), value: 'ok', primary: true }],
+    });
+    if (!go) return;
+  }
   // same name as a note already here: ask once for all of them
   const clashes = found.filter(f => taken(f.path));
   let policy = 'both';
@@ -2145,7 +2193,7 @@ async function importFiles(fileList) {
     if (!policy) return;
   }
   let n = 0;
-  const used = new Set();
+  const used = new Set(), renamed = new Map();
   for (const f of found) {
     let path = f.path;
     const existing = [...notes.values()].find(r => !r.deleted && r.path.toLowerCase() === path.toLowerCase());
@@ -2156,13 +2204,25 @@ async function importFiles(fileList) {
     }
     for (let i = 2; taken(path) || used.has(path.toLowerCase()); i++) path = joinPath(dirOf(f.path), `${titleOf(f.path)} (${i})`);
     used.add(path.toLowerCase());
+    if (path !== f.path) renamed.set(f.path, path);
     const old = notes.get(path); // a deleted note waiting to be removed from GitHub
     const r = { path, text: f.text, sha: old ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
     notes.set(path, r); persist(r, true);
     n++;
   }
-  toast((n === 1 ? t('Imported 1 note') : t('Imported {0} notes', n)) + (skipped ? ' · ' + skippedTxt : ''));
-  renderTags(); renderGrid(); updateNet();
+  if (archive) {
+    // the archive's order first, then the notes that were already here
+    if (archive.order) {
+      const a = parseOrder(archive.order), cur = orderData();
+      const from = a.order.map(p => renamed.get(p) || p);
+      const seen = new Set(from);
+      saveOrder({ mode: a.mode, order: [...from, ...cur.order.filter(p => !seen.has(p))] });
+    }
+    const st = archive.info.settings || {};
+    if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); }
+    toast(t('Archive restored: {0} notes', n));
+  } else toast((n === 1 ? t('Imported 1 note') : t('Imported {0} notes', n)) + (skipped ? ' · ' + skippedTxt : ''));
+  renderTags(); renderGrid(); renderNote(); updateNet();
   scheduleSync(300);
 }
 function pickImport() {
@@ -2174,7 +2234,7 @@ function pickImport() {
 $('#importIn').addEventListener('change', e => { if (e.target.files.length) importFiles([...e.target.files]); });
 $('#libMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, [
   { label: t('Import notes…'), action: pickImport },
-  { label: t('Export all notes (.zip)'), action: () => exportNotes(visible(), { name: t('Notes') }) },
+  { label: t('Export the whole archive (.zip)'), action: exportArchive },
 ]));
 /* ---------- reorder the pages: mouse anywhere on the computer, the grip in "Reorder" mode on the phone ---------- */
 const canReorder = () => state.tag !== TRASH && !state.query.trim() && !state.selecting;

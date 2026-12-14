@@ -11,6 +11,8 @@ Markdown notes with checklists, stored in a private GitHub repository and usable
 
 - **Selection & trash**: select several notes (Ctrl/⌘+click, Shift+click, long press on the phone, or ⋮ → Select notes) to move them to the trash, add tags, change colour or export them. The trash is the hidden `.trash/` folder of the notes repository: it never empties by itself; notes can be restored to where they were or deleted for good.
 
+- **Favourites**: the star in a note (stored as `favorite: true` in its front matter); the Favourites section sits under All notes.
+
 Setup: open the page, enter the notes repository (`owner/name`) and a fine-grained token with *Contents: Read and write* on that repository only. The token is kept only on the device.
 
 On the iPhone: Share → *Add to Home Screen* (Safari, or Chrome on iOS 16.4+).

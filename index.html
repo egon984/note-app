@@ -117,6 +117,17 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 .newtag input { flex: 1; min-width: 0; }
 .note-tags { display: flex; flex-wrap: wrap; gap: 6px; max-width: 820px; margin: 0 auto; padding: 12px 20px 0; }
 .colored .chip { border-color: var(--line); }
+#editBtn { display: inline-flex; align-items: center; gap: 6px; }
+#editBtn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: none; }
+@media (max-width: 859px) {
+  #editBtn { padding: 8px 11px; }
+  #editBtn svg { display: block; }
+  #editBtn .lbl { display: none; }
+}
+.star-btn.on svg { fill: #f6c343; stroke: #d89b00; }
+.page .pt .fav { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -1px; }
+.page .pt .fav svg { width: 13px; height: 13px; fill: #f6c343; stroke: #d89b00; stroke-width: 1.6; }
+.tag .star svg { fill: #f6c343; stroke: #d89b00; }
 .selonly { display: none !important; }
 body.selecting .selonly { display: flex !important; }
 body.selecting #gridPane .nosel { display: none !important; }
@@ -348,8 +359,9 @@ pre code { background: none; padding: 0; }
       <button class="icon-btn" id="backBtn" data-ta="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
       <h1 id="noteTitle"></h1>
       <span class="status" id="status"></span>
+      <button class="icon-btn star-btn" id="favBtn" data-ta="Add to favourites"><svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
       <button class="icon-btn" id="colorBtn" data-ta="Colour"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10" cy="7" r="1.1"/><circle cx="14.5" cy="7" r="1.1"/><circle cx="17" cy="11" r="1.1"/></svg></button>
-      <button class="pill-btn flat" id="editBtn" data-t="Edit">Edit</button>
+      <button class="pill-btn flat" id="editBtn"></button>
       <button class="icon-btn" id="moreBtn" data-ta="More"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></button>
     </header>
     <div id="noteBody">
@@ -501,6 +513,8 @@ const IT = {
   'What should happen to the notes with the same name?': 'Cosa fare con le note che hanno lo stesso nome?',
   'Replace': 'Sostituisci', 'Keep both': 'Tienile tutte e due', 'Skip': 'Salta',
   'Importing…': 'Importazione…',
+  'Favourites': 'Preferiti', 'Add to favourites': 'Aggiungi ai preferiti', 'Remove from favourites': 'Togli dai preferiti',
+  'No favourite notes yet. Tap ☆ in a note to add it.': 'Ancora nessuna nota preferita. Tocca ☆ in una nota per aggiungerla.',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -632,6 +646,8 @@ function tagsInFM(text) {
 }
 const setTags = (text, tags) => editFM(text, 'tags', tags.length ? [`tags: [${tags.map(x => '"' + x + '"').join(', ')}]`] : []);
 // a note's tags: the ones in its front matter, plus its folder for notes kept in a folder
+const isFav = r => { const { fm } = splitFM(r.text); return fm != null && /^favou?rite\s*:\s*(true|yes)\s*$/mi.test(fm); };
+const setFav = (text, on) => editFM(text, 'favou?rite', on ? ['favorite: true'] : []);
 const TRASH_DIR = '.trash/';
 const inTrash = r => r.path.startsWith(TRASH_DIR);
 const realPath = p => p.startsWith(TRASH_DIR) ? p.slice(TRASH_DIR.length) : p;
@@ -898,7 +914,7 @@ function updateNet() {
 /* =================== navigation =================== */
 // views: tags → grid → note (on the phone one at a time; on the computer the tags stay on the left)
 const state = { view: 'tags', tag: LS.get('tag', ''), query: '', cur: null, editing: false };
-const UNTAGGED = '\u0000', TRASH = '\u0002';
+const UNTAGGED = '\u0000', TRASH = '\u0002', FAV = '\u0003';
 const wide = () => window.matchMedia('(min-width: 860px)').matches;
 function setView(v) { state.view = v; document.body.dataset.view = v; }
 function hashFor(view) {
@@ -951,6 +967,7 @@ function tagsOf(list) {
 const ICON_ALL = '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V7"/></svg>';
 const ICON_TAG = '<svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>';
 const ICON_NONE = '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/></svg>';
+const ICON_STAR = '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 function renderTags() {
@@ -982,6 +999,9 @@ function renderTags() {
     class: 'tag' + (sel && state.tag === value ? ' on' : ''), onclick: () => selectTag(value),
   }, el('span', { html: icon }), el('span', { class: 'tn' }, name), el('span', { class: 'tc' }, String(count)), el('span', { class: 'phone-only', html: CHEV }));
   list.append(row('', t('All notes'), all.length, ICON_ALL));
+  const favRow = row(FAV, t('Favourites'), all.filter(isFav).length, ICON_STAR);
+  favRow.firstChild.classList.add('star');
+  list.append(favRow);
   if (tags.length) {
     list.append(el('div', { class: 'tag-sep' }));
     for (const [name, count] of tags) list.append(row(name, name, count, ICON_TAG));
@@ -994,6 +1014,7 @@ function renderTags() {
 /* =================== pages grid =================== */
 function inTag(r, tag) {
   if (!tag) return true;
+  if (tag === FAV) return isFav(r);
   const tags = noteTags(r);
   if (tag === UNTAGGED) return !tags.length;
   return tags.some(x => x.toLowerCase() === tag.toLowerCase());
@@ -1013,7 +1034,7 @@ function summary(body) {
 function renderGrid() {
   const q = state.query.trim();
   const trash = !q && state.tag === TRASH;
-  const title = q ? t('Search results') : trash ? t('Trash') : !state.tag ? t('All notes') : state.tag === UNTAGGED ? t('Untagged') : state.tag;
+  const title = q ? t('Search results') : trash ? t('Trash') : !state.tag ? t('All notes') : state.tag === UNTAGGED ? t('Untagged') : state.tag === FAV ? t('Favourites') : state.tag;
   const list = (cfg.repo && cfg.token) ? filtered() : [];
   const h = $('#gridTitle'); h.textContent = title;
   if (list.length) h.append(el('small', {}, String(list.length)));
@@ -1021,7 +1042,7 @@ function renderGrid() {
   if (!cfg.repo || !cfg.token) return;
   if (!net.loaded && !notes.size) { grid.append(el('div', { class: 'empty' }, t('Loading…'))); return; }
   if (!list.length) {
-    grid.append(el('div', { class: 'empty' }, q ? t('No results') : trash ? t('The trash is empty') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
+    grid.append(el('div', { class: 'empty' }, q ? t('No results') : trash ? t('The trash is empty') : state.tag === FAV ? t('No favourite notes yet. Tap ☆ in a note to add it.') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
     if (state.selecting) setSelecting(false);
     return;
   }
@@ -1030,7 +1051,7 @@ function renderGrid() {
     const body = bodyOf(r.text);
     const page = el('button', { class: 'page' + (state.sel.has(r.path) ? ' selected' : ''), 'data-path': r.path, onclick: e => pageClick(e, r.path) },
       el('span', { class: 'tick', html: CHECK_SVG }),
-      el('div', { class: 'pt' }, titleOf(r.path)),
+      el('div', { class: 'pt' }, isFav(r) ? el('span', { class: 'fav', html: ICON_STAR }) : null, titleOf(r.path)),
       el('div', { class: 'mini', html: body.trim() ? renderMarkdown(body, true) : `<p class="ph">${esc(t('Empty note'))}</p>` }),
       el('div', { class: 'pf' }, el('span', {}, [noteTags(r).filter(x => q || x.toLowerCase() !== cur).join(', '), summary(body)].filter(Boolean).join(' · ')),
         r.dirty ? el('span', { class: 'pending', title: t('Saved on this device') }) : null));
@@ -1186,13 +1207,21 @@ function renderNote() {
   $('#viewWrap').classList.toggle('hidden', editing);
   $('#editor').classList.toggle('hidden', !editing);
   $('#toolbar').classList.toggle('hidden', !editing);
-  $('#editBtn').textContent = editing ? t('Done') : t('Edit');
+  const eb = $('#editBtn');
+  eb.innerHTML = (editing ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>')
+    + `<span class="lbl">${esc(editing ? t('Done') : t('Edit'))}</span>`;
+  eb.title = editing ? t('Done') : t('Edit'); eb.setAttribute('aria-label', eb.title);
   $('#editBtn').classList.toggle('flat', !editing);
   const body = bodyOf(r.text);
   const trash = inTrash(r);
   $('#trashBanner').classList.toggle('hidden', !trash);
   $('#editBtn').classList.toggle('hidden', trash);
   $('#colorBtn').classList.toggle('hidden', trash);
+  const fav = isFav(r);
+  $('#favBtn').classList.toggle('hidden', trash);
+  $('#favBtn').classList.toggle('on', fav);
+  $('#favBtn').title = t(fav ? 'Remove from favourites' : 'Add to favourites');
+  $('#favBtn').setAttribute('aria-pressed', fav);
   $('.add-bar').classList.toggle('hidden', trash);
   const bar = $('#noteTags'); bar.textContent = '';
   for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: trash ? null : editTags }, x));
@@ -1607,7 +1636,7 @@ function addLongPress(page, path) {
   page.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && !window.matchMedia('(pointer: fine)').matches) e.preventDefault(); });
 }
 const ACT_ICONS = {
-  trash: ICON_TRASH,
+  trash: ICON_TRASH, star: ICON_STAR,
   tag: '<svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>',
   colour: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10" cy="7" r="1.1"/><circle cx="14.5" cy="7" r="1.1"/><circle cx="17" cy="11" r="1.1"/></svg>',
   export: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>',
@@ -1626,6 +1655,7 @@ function renderSelBar() {
     act('purge', t('Delete forever'), () => purgeNotes(selected()), true);
   } else {
     act('trash', t('Move to trash'), () => trashNotes(selected()));
+    act('star', t('Favourites'), () => { const l = selected(); setFavourite(l, !l.every(isFav)); afterBulk(); });
     act('tag', t('Add tags'), addTagsToSelected);
     act('colour', t('Colour'), () => pickColor(selected()));
     act('export', t('Export'), () => { const l = selected(); exportNotes(l, l.length === 1 ? { single: true } : { name: t('Notes') }); });
@@ -1735,6 +1765,12 @@ $('#moreBtn').addEventListener('click', e => {
   ]);
 });
 $('#colorBtn').addEventListener('click', () => pickColor());
+function setFavourite(list, on) {
+  commitEditor();
+  for (const r of list) if (isFav(r) !== on) { r.text = setFav(r.text, on); markDirty(r); }
+  renderNote(); renderTags(); renderGrid();
+}
+$('#favBtn').addEventListener('click', () => { const r = state.cur; if (r && !inTrash(r)) setFavourite([r], !isFav(r)); });
 $('#noteTitle').addEventListener('click', () => { if (state.cur && !inTrash(state.cur)) renameNote(); });
 
 /* =================== import & export =================== */

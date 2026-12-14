@@ -1878,14 +1878,16 @@ function addLongPress(page, path) {
   let timer = null, x0 = 0, y0 = 0;
   page.addEventListener('pointerdown', e => {
     longPressed = false; // iOS may not send a click after a long press
-    if (e.pointerType === 'mouse' || document.body.classList.contains('reordering')) return;
+    if (document.body.classList.contains('reordering')) return;
+    // the mouse too: holding the button still on a page selects it (moving it instead drags the page)
+    if (e.pointerType === 'mouse' && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey)) return;
     x0 = e.clientX; y0 = e.clientY;
     timer = setTimeout(() => { timer = null; longPressed = true; if (navigator.vibrate) navigator.vibrate(10); toggleSel(path); }, 450);
   });
   const cancel = () => { clearTimeout(timer); timer = null; };
   page.addEventListener('pointerup', cancel);
   page.addEventListener('pointercancel', cancel);
-  page.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) cancel(); });
+  page.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 5) cancel(); });
   page.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && !window.matchMedia('(pointer: fine)').matches) e.preventDefault(); });
 }
 const ACT_ICONS = {
@@ -2210,6 +2212,7 @@ function startPageDrag(e) {
 }
 $('#grid').addEventListener('pointermove', e => {
   if (!pdrag) return;
+  if (!pdrag.started && (longPressed || state.selecting)) { pdrag = null; return; }
   if (!pdrag.started) { if (Math.hypot(e.clientX - pdrag.x0, e.clientY - pdrag.y0) < 6) return; startPageDrag(e); }
   const { ghost, cell } = pdrag;
   ghost.style.left = (e.clientX - pdrag.dx) + 'px';

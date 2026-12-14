@@ -257,9 +257,19 @@ body.selecting .page .pt { padding-right: 26px; }
 #view ul, #view ol { margin: .3em 0; padding-left: 1.5em; }
 #view li { margin: .15em 0; }
 #view li.task { list-style: none; margin-left: -1.5em; }
-#view li.task > .task-row { display: flex; align-items: flex-start; gap: 10px; padding: 5px 4px; border-radius: 8px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#view li.task > .task-row { display: flex; align-items: flex-start; gap: 10px; padding: 5px 4px; border-radius: 8px; user-select: none; -webkit-user-select: none; }
+#view li.task > .task-row > .box { cursor: pointer; }
 #view li.task > .task-row:active { background: var(--hover); }
 #view li { position: relative; }
+#view li > .txt, #view .task-row > .txt { cursor: text; }
+#view .txt.editing { outline: none; border-radius: 6px; box-shadow: 0 0 0 2px var(--sel); background: var(--sel); -webkit-user-select: text; user-select: text; white-space: pre-wrap; }
+#view li.task.done > .task-row .txt.editing { text-decoration: none; color: var(--fg); }
+#view .txt:empty::before { content: "\200b"; }
+.add-first {
+  display: block; margin: 14px 0 0; border: 1px dashed var(--line); background: transparent; color: var(--dim);
+  border-radius: 10px; padding: 10px 14px; font-size: 15px; width: 100%; text-align: left;
+}
+.add-first:hover { background: var(--hover); color: var(--fg); }
 .grip {
   width: 44px; height: 32px; flex: none; margin: -4px -6px -4px auto; display: flex; align-items: center; justify-content: center;
   color: var(--dim); cursor: grab; touch-action: none; opacity: 0; transition: opacity .12s, background .12s; border-radius: 8px;
@@ -296,18 +306,7 @@ code { font-family: ui-monospace, "SF Mono", "Source Code Pro", monospace; font-
 pre code { background: none; padding: 0; }
 #view hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
 #view img { max-width: 100%; }
-.add-bar {
-  position: sticky; bottom: 0; padding: 10px 16px calc(var(--safe-bottom) + 10px);
-  background: linear-gradient(transparent, var(--bg) 30%); display: flex; gap: 8px; max-width: 820px; margin: 0 auto;
-}
-.add-bar.top {
-  top: 0; bottom: auto; z-index: 3; padding: 10px 16px 14px;
-  background: linear-gradient(var(--bg) 75%, transparent);
-}
-.add-bar input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; background: var(--card); outline: none; font-size: 16px; }
-.colored .add-bar input { background: var(--n-field); }
 .colored a { color: var(--n-accent); }
-.add-bar input:focus { border-color: var(--accent); }
 /* the editor: a transparent textarea over a coloured copy of the same text, laid out identically */
 #edWrap { position: relative; width: 100%; height: 100%; background: var(--bg); }
 .edtext {
@@ -465,7 +464,6 @@ pre code { background: none; padding: 0; }
         </div>
         <div id="noteTags" class="note-tags"></div>
         <div id="view"></div>
-        <div class="add-bar"><input id="addInput" enterkeyhint="enter" autocomplete="off" data-tp="Add an item"></div>
       </div>
       <div id="edWrap" class="hidden">
         <pre id="edHl" class="edtext" aria-hidden="true"></pre>
@@ -515,15 +513,6 @@ pre code { background: none; padding: 0; }
         </div>
         <div class="custom-row"><input type="color" id="accentIn"><span data-t="Custom colour">Custom colour</span></div>
         <p class="hint" data-t="Colours chosen here are saved among your colours.">Colours chosen here are saved among your colours.</p>
-      </div>
-      <div class="group">
-        <h3 data-t="Lists">Lists</h3>
-        <label for="newItemsSel" data-t="New items">New items</label>
-        <select id="newItemsSel">
-          <option value="bottom" data-t="At the bottom of the list">At the bottom of the list</option>
-          <option value="top" data-t="At the top of the list">At the top of the list</option>
-        </select>
-        <p class="hint" data-t="Where “Add an item” puts what you type.">Where “Add an item” puts what you type.</p>
       </div>
       <div class="group">
         <h3 data-t="GitHub repository">GitHub repository</h3>
@@ -712,7 +701,7 @@ function readSettingsFile() {
 }
 function saveSettingsFile() {
   if (!cfg.repo || !cfg.token) return;
-  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), newItems: LS.get('newItems', 'bottom'), updated: Date.now() }, null, 1) + '\n';
+  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), updated: Date.now() }, null, 1) + '\n';
   let r = notes.get(SETTINGS_PATH);
   if (!r) { r = { path: SETTINGS_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(SETTINGS_PATH, r); }
   else { r.text = text; r.dirty = true; r.deleted = false; r.mtime = Date.now(); }
@@ -729,9 +718,6 @@ function applySettingsFile() {
   }
   const acc = typeof d.accent === 'string' && /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent.toLowerCase() : null;
   if (acc !== LS.get('accent', null)) { setAccent(acc, false); changed = true; }
-  if (['top', 'bottom'].includes(d.newItems) && d.newItems !== LS.get('newItems', 'bottom')) {
-    LS.set('newItems', d.newItems); $('#newItemsSel').value = d.newItems; changed = true;
-  }
   if (Array.isArray(d.accents)) {
     const list = d.accents.filter(isHex).map(h => h.toLowerCase());
     if (JSON.stringify(list) !== JSON.stringify(myAccents())) { LS.set('accents', list); changed = true; }
@@ -1188,7 +1174,7 @@ async function syncOnce() {
   }
 
   // first time with synced settings: this device's choices become everybody's
-  if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null) || myAccents().length || LS.get('newItems', 'bottom') !== 'bottom')) saveSettingsFile();
+  if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null) || myAccents().length)) saveSettingsFile();
 
   // 2. send local changes (creations first, deletions last)
   const out = [...notes.values()].filter(r => r.dirty).sort((a, b) => a.deleted - b.deleted);
@@ -1489,8 +1475,8 @@ function renderItems(items, mini) {
       const kids = it.children.length ? renderItems(it.children, mini) : '';
       if (it.task) {
         const a = mini ? '' : ` role="checkbox" aria-checked="${it.done}" tabindex="0"`;
-        group += `<li class="task${it.done ? ' done' : ''}" data-line="${it.line}"><div class="task-row"${a}><span class="box">${CHECK_SVG}</span><span class="txt">${body || '&nbsp;'}</span>${mini ? '' : GRIP}</div>${kids}</li>`;
-      } else group += `<li data-line="${it.line}">${mini ? '' : GRIP}${body}${kids}</li>`;
+        group += `<li class="task${it.done ? ' done' : ''}" data-line="${it.line}"${it.extra.length ? ' data-noedit' : ''}><div class="task-row"${a}><span class="box">${CHECK_SVG}</span><span class="txt">${body}</span>${mini ? '' : GRIP}</div>${kids}</li>`;
+      } else group += `<li data-line="${it.line}"${it.extra.length ? ' data-noedit' : ''}>${mini ? '' : GRIP}<span class="txt">${body}</span>${kids}</li>`;
     }
     html += ordered ? `<ol>${group}</ol>` : `<ul>${group}</ul>`;
   }
@@ -1530,6 +1516,7 @@ function openNote(path, push = true) {
   scheduleSync(300); // fetch the latest version
 }
 function commitEditor() {
+  if (inl) finishInline(false);
   const r = state.cur;
   if (r && state.editing) {
     const body = $('#editor').value;
@@ -1567,13 +1554,15 @@ function renderNote() {
   $('#favBtn').classList.toggle('on', fav);
   $('#favBtn').title = t(fav ? 'Remove from favourites' : 'Add to favourites');
   $('#favBtn').setAttribute('aria-pressed', fav);
-  $('.add-bar').classList.toggle('hidden', trash);
-  placeAddBar();
   const bar = $('#noteTags'); bar.textContent = '';
   for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: trash ? null : editTags }, x));
   if (!trash) bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
   if (editing) { const ed = $('#editor'); if (ed.value !== body) ed.value = body; paintEditor(); }
-  else $('#view').innerHTML = body.trim() ? renderMarkdown(body) : `<p class="placeholder">${esc(t('Empty note. Tap Edit to write, or add an item below.'))}</p>`;
+  else {
+    const hasList = body.split('\n').some(l => ITEM_RE.test(l));
+    $('#view').innerHTML = (body.trim() ? renderMarkdown(body) : `<p class="placeholder">${esc(t('Empty note. Tap Edit to write, or add an item below.'))}</p>`)
+      + (hasList || trash ? '' : `<button type="button" class="add-first">+ ${esc(t('Add an item'))}</button>`);
+  }
 }
 function goBack() {
   commitEditor();
@@ -1609,9 +1598,168 @@ function toggleTask(lineNo) {
 $('#view').addEventListener('click', e => {
   if (itemDragged) { itemDragged = false; return; }
   if (e.target.closest('a') || e.target.closest('.grip') || !state.cur || inTrash(state.cur)) return;
+  if (e.target.closest('.add-first')) { addFirstItem(); return; }
+  const txt = e.target.closest('.txt');
+  const li = txt && txt.parentElement.closest('li[data-line]');
+  if (txt && li && (txt.parentElement === li || txt.parentElement.parentElement === li)) {
+    if (!txt.isContentEditable && !li.hasAttribute('data-noedit')) startInline(txt, li, e);
+    return;
+  }
   const row = e.target.closest('.task-row');
   if (row) toggleTask(+row.parentElement.dataset.line);
 });
+
+/* ---------- edit a list item right where it is: Enter adds the next one ---------- */
+let inl = null; // { el, line, prefix }
+function itemPrefix(line) {
+  const tm = line.match(TASK_RE);
+  if (tm) return line.slice(0, tm[0].length) + (line.length > tm[0].length ? line[tm[0].length] : ' ');
+  const m = line.match(/^(\s*)([-*+]|\d+[.)])\s+/);
+  return m ? m[0] : null;
+}
+function caretFromPoint(x, y) {
+  if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && { node: p.offsetNode, offset: p.offset }; }
+  if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r && { node: r.startContainer, offset: r.startOffset }; }
+  return null;
+}
+function textOffset(root, node, offset) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let n, k = 0;
+  while ((n = w.nextNode())) { if (n === node) return k + offset; k += n.length; }
+  return null;
+}
+function getCaret(el) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return el.textContent.length;
+  const r = sel.getRangeAt(0);
+  const pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  return pre.toString().length;
+}
+function setCaret(el, n) {
+  if (!el.firstChild) el.append(document.createTextNode(''));
+  const node = el.firstChild;
+  const r = document.createRange();
+  r.setStart(node, Math.max(0, Math.min(n, node.length))); r.collapse(true);
+  const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
+function startInline(span, li, e) {
+  if (inl) finishInline(false);
+  const lineNo = +li.dataset.line;
+  const line = bodyOf(state.cur.text).split('\n')[lineNo];
+  const pre = line != null && itemPrefix(line);
+  if (!pre) return;
+  const raw = line.slice(pre.length);
+  let off = null;
+  const shown = span.textContent;
+  if (e) { const pos = caretFromPoint(e.clientX, e.clientY); if (pos && span.contains(pos.node)) off = textOffset(span, pos.node, pos.offset); }
+  span.textContent = raw;
+  try { span.contentEditable = 'plaintext-only'; } catch {}
+  if (span.contentEditable !== 'plaintext-only') span.contentEditable = 'true';
+  span.spellcheck = true;
+  span.setAttribute('enterkeyhint', 'enter');
+  span.classList.add('editing');
+  inl = { el: span, line: lineNo, prefix: pre };
+  span.focus();
+  setCaret(span, off != null && raw === shown ? off : raw.length);
+}
+function startInlineAt(lineNo, caret) {
+  const li = $(`#view li[data-line="${lineNo}"]`);
+  if (!li) return;
+  const span = li.querySelector(':scope > .txt, :scope > .task-row > .txt');
+  if (!span) return;
+  startInline(span, li, null);
+  setCaret(span, caret);
+  span.scrollIntoView({ block: 'nearest' });
+}
+function setItemText(lineNo, prefix, text) {
+  editBody(body => { const lines = body.split('\n'); lines[lineNo] = prefix + text; return lines.join('\n'); });
+}
+// leave the item: an item left empty disappears
+function finishInline(render = true) {
+  if (!inl) return;
+  const { el, line, prefix } = inl;
+  inl = null;
+  const text = el.textContent.replace(/\n/g, ' ');
+  if (!text.trim()) {
+    editBody(body => { const lines = body.split('\n'); if (lines[line] != null && lines[line].startsWith(prefix.trimEnd())) lines.splice(line, 1); return lines.join('\n'); });
+    if (render) renderNote();
+    return;
+  }
+  setItemText(line, prefix, text);
+  // update just this item, so a tap on another item is not lost in a redraw
+  el.removeAttribute('contenteditable'); el.classList.remove('editing');
+  if (render) el.innerHTML = inline(text);
+}
+function nextPrefix(prefix) {
+  const m = prefix.match(/^(\s*)([-*+]|\d+)([.)])?\s+(\[( |x|X)\]\s?)?/);
+  if (!m) return prefix;
+  const bullet = /\d/.test(m[2]) ? (+m[2] + 1) + (m[3] || '.') : m[2];
+  return `${m[1]}${bullet} ${m[4] ? '[ ] ' : ''}`;
+}
+$('#view').addEventListener('input', e => {
+  if (!inl || e.target !== inl.el) return;
+  setItemText(inl.line, inl.prefix, inl.el.textContent.replace(/\n/g, ' ')); // saved as you type
+});
+$('#view').addEventListener('keydown', e => {
+  if (!inl || e.target !== inl.el || e.isComposing) return;
+  const { el, line, prefix } = inl;
+  const text = el.textContent.replace(/\n/g, ' ');
+  const caret = getCaret(el), sel = window.getSelection();
+  const collapsed = sel.rangeCount && sel.getRangeAt(0).collapsed;
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!text.trim()) { finishInline(); return; } // Enter on an empty item: the list ends here
+    inl = null;
+    let at = -1;
+    editBody(body => {
+      const lines = body.split('\n');
+      lines[line] = prefix + text.slice(0, caret);
+      at = blockEnd(lines, line) + 1; // after its sub-items
+      lines.splice(at, 0, nextPrefix(prefix) + text.slice(caret));
+      return lines.join('\n');
+    });
+    renderNote();
+    startInlineAt(at, 0);
+  } else if (e.key === 'Backspace' && collapsed && caret === 0) {
+    const lines = bodyOf(state.cur.text).split('\n');
+    const prev = lines[line - 1];
+    const ppre = prev != null && ITEM_RE.test(prev) && itemPrefix(prev);
+    if (!ppre && text) return;
+    e.preventDefault();
+    inl = null;
+    let pos = 0;
+    editBody(body => {
+      const ls = body.split('\n');
+      if (ppre) { pos = ls[line - 1].length - ppre.length; ls[line - 1] += text; }
+      ls.splice(line, 1);
+      return ls.join('\n');
+    });
+    renderNote();
+    if (ppre) startInlineAt(line - 1, pos);
+  } else if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    const np = e.shiftKey ? prefix.replace(/^( {1,2}|\t)/, '') : '  ' + prefix;
+    if (np === prefix) return;
+    inl = null;
+    setItemText(line, np, text);
+    renderNote();
+    startInlineAt(line, caret);
+  } else if (e.key === 'Escape') { e.preventDefault(); el.blur(); }
+});
+$('#view').addEventListener('focusout', e => { if (inl && e.target === inl.el) finishInline(); });
+function addFirstItem() {
+  let at = -1;
+  editBody(body => {
+    const lines = body.replace(/\s+$/, '').split('\n');
+    if (lines.length === 1 && lines[0] === '') lines.length = 0;
+    else if (lines.length) lines.push('');
+    lines.push('- [ ] ');
+    at = lines.length - 1;
+    return lines.join('\n') + '\n';
+  });
+  renderNote();
+  startInlineAt(at, 0);
+}
 $('#view').addEventListener('keydown', e => {
   if ((e.key === ' ' || e.key === 'Enter') && e.target.classList.contains('task-row')) { e.preventDefault(); toggleTask(+e.target.parentElement.dataset.line); }
 });
@@ -1666,7 +1814,7 @@ $('#view').addEventListener('pointercancel', e => { if (e.pointerType === 'mouse
 // touch: hold an item still for a moment, then drag it (a quick tap still ticks it, a swipe still scrolls)
 let hold = null;
 $('#view').addEventListener('touchstart', e => {
-  if (e.touches.length !== 1 || !state.cur || inTrash(state.cur) || e.target.closest('a')) return;
+  if (e.touches.length !== 1 || !state.cur || inTrash(state.cur) || e.target.closest('a') || e.target.closest('.txt.editing')) return;
   const li = e.target.closest('#view li[data-line]');
   if (!li) return;
   const t0 = e.touches[0];
@@ -1701,52 +1849,6 @@ function reorderItems(orig, order) {
   });
   renderNote();
 }
-const newItemsTop = () => LS.get('newItems', 'bottom') === 'top';
-// the field sits where the new items go: above the note, or at its bottom
-function placeAddBar() {
-  const bar = $('.add-bar'), wrap = $('#viewWrap'), top = newItemsTop();
-  bar.classList.toggle('top', top);
-  if (top && bar.nextElementSibling !== $('#view')) wrap.insertBefore(bar, $('#view'));
-  else if (!top && bar !== wrap.lastElementChild) wrap.append(bar);
-}
-function addItem(text) {
-  const top = newItemsTop();
-  editBody(body => {
-    const lines = body.replace(/\s+$/, '').split('\n');
-    let last = -1;
-    lines.forEach((l, i) => { if (TASK_RE.test(l)) last = i; });
-    const first = lines.findIndex(l => TASK_RE.test(l));
-    if (top && first >= 0) {
-      // before the first item, at its level
-      const ind = lines[first].match(/^\s*/)[0];
-      const bullet = lines[first].match(TASK_RE)[2];
-      lines.splice(first, 0, `${ind}${/\d/.test(bullet) ? '- ' : bullet + ' '}[ ] ${text}`);
-    } else if (last >= 0) {
-      const ind = lines[last].match(/^\s*/)[0];
-      const bullet = lines[last].match(TASK_RE)[2];
-      let at = last + 1;
-      while (at < lines.length && lines[at].trim() && lines[at].match(/^\s*/)[0].length > ind.length) at++;
-      lines.splice(at, 0, `${ind}${/\d/.test(bullet) ? '- ' : bullet + ' '}[ ] ${text}`);
-    } else {
-      if (lines.length === 1 && lines[0] === '') lines.length = 0;
-      else if (lines.length && lines[lines.length - 1].trim() && !ITEM_RE.test(lines[lines.length - 1])) lines.push('');
-      lines.push(`- [ ] ${text}`);
-    }
-    return lines.join('\n') + '\n';
-  });
-  renderNote();
-  const nb = $('#noteBody');
-  if (top) { const li = $('#view li.task'); if (li) li.scrollIntoView({ block: 'nearest' }); } else nb.scrollTop = nb.scrollHeight;
-}
-$('#addInput').addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.isComposing) return;
-  e.preventDefault();
-  const v = e.target.value.trim();
-  if (!v || !state.cur) return;
-  e.target.value = '';
-  addItem(v);
-});
-
 /* ---------- edit mode ---------- */
 const ed = $('#editor');
 /* ---------- coloured Markdown under the editor ---------- */
@@ -2413,7 +2515,7 @@ function exportArchive() {
   files.push({ name: MANIFEST, text: JSON.stringify({
     app: 'note-app', version: 1, exported: new Date().toISOString(), repository: cfg.repo,
     notes: visible().length, trash: trashed().length,
-    settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), newItems: LS.get('newItems', 'bottom') },
+    settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents() },
   }, null, 1) + '\n' });
   deliver(new File([makeZip(files)], `${t('Notes')} ${stamp()}.zip`, { type: 'application/zip' }));
 }
@@ -2515,7 +2617,6 @@ async function importFiles(fileList) {
     const st = archive.info.settings || {};
     if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); $('#langSel').value = st.language; }
     if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null, false);
-    if (['top', 'bottom'].includes(st.newItems)) { LS.set('newItems', st.newItems); $('#newItemsSel').value = st.newItems; }
     if (Array.isArray(st.accents)) { LS.set('accents', [...new Set([...myAccents(), ...st.accents.filter(isHex).map(h => h.toLowerCase())])]); drawAccentSwatches(); }
     saveSettingsFile();
     toast(t('Archive restored: {0} notes', n));
@@ -2620,7 +2721,6 @@ function openSettings() {
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');
-  $('#newItemsSel').value = LS.get('newItems', 'bottom');
   showRepoWarn();
   $('#settingsPane').classList.remove('hidden');
 }
@@ -2650,7 +2750,6 @@ $('#copyTokBtn').addEventListener('click', async () => {
   catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
 });
 $('#settingsBack').addEventListener('click', closeSettings);
-$('#newItemsSel').addEventListener('change', e => { LS.set('newItems', e.target.value); saveSettingsFile(); renderNote(); });
 $('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); saveSettingsFile(); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {
   const repo = $('#repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');

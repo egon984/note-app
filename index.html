@@ -433,6 +433,9 @@ pre code { background: none; padding: 0; }
 .sync-state { font-size: 15px; font-weight: 600; margin: 2px 0 4px; display: flex; align-items: center; gap: 8px; }
 .sync-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--check); flex: none; }
 .sync-state.local::before { background: var(--dim); }
+#mirrorGh { margin-top: 10px; }
+#mirrorGh > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
+#mirrorGroup .sync-state { margin-top: 10px; }
 #ghDetails { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 #ghDetails > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
 #dbxWrap + #ghDetails, .sync-state + #localNote + #dbxWrap.hidden + #ghDetails { }
@@ -571,6 +574,23 @@ pre code { background: none; padding: 0; }
           <div class="row-btns"><button id="localBtn" data-t="Use only on this device">Use only on this device</button></div>
         </div>
       </div>
+      <div class="group" id="mirrorGroup">
+        <h3 data-t="Backup copy">Backup copy</h3>
+        <p class="hint" data-t="Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.">Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.</p>
+        <div id="mirrorState" class="sync-state hidden"></div>
+        <p id="mirrorWhen" class="hint hidden"></p>
+        <div class="row-btns" id="mirrorDbx"><button id="mirrorDbxBtn" data-t="Copy to Dropbox">Copy to Dropbox</button></div>
+        <details id="mirrorGh">
+          <summary data-t="Copy to a GitHub repository">Copy to a GitHub repository</summary>
+          <label for="mRepoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
+          <input id="mRepoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note-backup">
+          <label for="mTokIn" data-t="Access token">Access token</label>
+          <input id="mTokIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+          <p class="hint" data-t="Use a private repository, different from the one with the notes. The token is kept only on this device.">Use a private repository, different from the one with the notes. The token is kept only on this device.</p>
+          <div class="row-btns"><button class="primary" id="mirrorGhBtn" data-t="Start the copy">Start the copy</button></div>
+        </details>
+        <div class="row-btns" id="mirrorRun"><button id="mirrorNowBtn" data-t="Copy now">Copy now</button><button class="danger" id="mirrorStopBtn" data-t="Stop the copy">Stop the copy</button></div>
+      </div>
       <div class="group help">
         <h3 data-t="How to create the token">How to create the token</h3>
         <ol>
@@ -612,6 +632,18 @@ const IT = {
   'No GitHub repository? You can also keep the notes only on this device, and connect a repository later.': 'Non hai un repository GitHub? Puoi anche tenere le note solo su questo dispositivo e collegare un repository più avanti.',
   'Use without GitHub': 'Usa senza GitHub', 'Only on this device': 'Solo su questo dispositivo',
   'Connected to {0}: uploading the notes from this device': 'Collegato a {0}: carico le note di questo dispositivo',
+  'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
+  'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
+  'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
+  'Use a private repository, different from the one with the notes. The token is kept only on this device.': 'Usa un repository privato, diverso da quello delle note. Il token resta solo su questo dispositivo.',
+  'Start the copy': 'Avvia la copia', 'Copy now': 'Copia ora', 'Stop the copy': 'Interrompi la copia',
+  'Backup on Dropbox ({0})': 'Copia su Dropbox ({0})', 'Backup on GitHub ({0})': 'Copia su GitHub ({0})',
+  'Last copy: {0}': 'Ultima copia: {0}', 'Not copied yet': 'Non ancora copiata', 'Copying…': 'Copia in corso…',
+  'Backup copy on {0}: {1}': 'Copia di sicurezza su {0}: {1}',
+  'Backup copy started on {0}': 'Copia di sicurezza avviata su {0}',
+  'Backup copy stopped. The files already copied stay where they are.': 'Copia di sicurezza interrotta. I file già copiati restano dove sono.',
+  'Choose a repository different from the one with the notes': 'Scegli un repository diverso da quello delle note',
+  '{0} is public: make it private before using it for the copy': '{0} è pubblico: rendilo privato prima di usarlo per la copia',
   'Sync': 'Sincronizzazione', 'Connect Dropbox': 'Collega Dropbox', 'Connect': 'Collega', 'Code': 'Codice',
   'The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.': 'Le note vengono salvate come file .md nella cartella Apps del tuo Dropbox; l\'app non vede il resto. Una copia resta su questo dispositivo, così funzionano anche offline.',
   'The notes are only on this device. Export the full archive now and then as a backup, or connect Dropbox or GitHub to sync them (the notes you have here will be uploaded).': 'Le note sono solo su questo dispositivo. Ogni tanto esporta l\'archivio completo come copia di sicurezza, oppure collega Dropbox o GitHub per sincronizzarle (le note che hai qui verranno caricate).',
@@ -973,14 +1005,15 @@ const isDbx = () => !!(cfg.dbx && cfg.dbx.refresh);
 const synced = () => isGH() || isDbx();             // connected to a service
 const ready = () => synced() || cfg.local;          // the notes can be used (GitHub or only this device)
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-const gh = {
+const ghClient = c => ({ // c() → { repo, token }
+  c,
   async req(method, path, body) {
     let res;
     try {
-      res = await fetch('https://api.github.com/repos/' + cfg.repo + path, {
+      res = await fetch('https://api.github.com/repos/' + this.c().repo + path, {
         method, cache: 'no-store',
         headers: {
-          'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + cfg.token,
+          'Accept': 'application/vnd.github+json', 'Authorization': 'Bearer ' + this.c().token,
           'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -1003,19 +1036,20 @@ const gh = {
     return (await this.req('PUT', '/contents/' + this.enc(path), { message, content: b64enc(text), ...(sha ? { sha } : {}) })).content.sha;
   },
   remove(path, sha, message) { return this.req('DELETE', '/contents/' + this.enc(path), { message, sha }); },
-};
+});
+const gh = ghClient(() => cfg);
 /* ---------- Dropbox: OAuth with PKCE (no server, no secret), refresh token kept on this device ---------- */
 const DBX_KEY = 'h2j84yh0rl0tnjl'; // the "App key" of the app registered on dropbox.com/developers
 const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const asciiJSON = v => JSON.stringify(v).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-const dbx = {
-  access: null, exp: 0,
+const dbxClient = c => ({ // c() → { refresh }
+  c, access: null, exp: 0,
   async token() {
     if (this.access && Date.now() < this.exp - 60000) return this.access;
     let res;
     try {
       res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', cache: 'no-store',
-        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: cfg.dbx.refresh, client_id: DBX_KEY }) });
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: this.c().refresh, client_id: DBX_KEY }) });
     } catch { throw new ApiError(0, t('No connection to Dropbox')); }
     const d = await res.json().catch(() => ({}));
     if (!res.ok || !d.access_token) throw new ApiError(res.status >= 500 ? res.status : 401, d.error_description || d.error || String(res.status));
@@ -1039,7 +1073,8 @@ const dbx = {
     }
     return kind === 'down' ? res.text() : res.json();
   },
-};
+});
+const dbx = dbxClient(() => cfg.dbx);
 // the same four operations on either service; "ver" is GitHub's blob sha or Dropbox's rev
 const ghRemote = {
   async list() {
@@ -1075,6 +1110,113 @@ const dbxRemote = {
   remove: (path, ver) => dbx.call('rpc', 'files/delete_v2', { path: '/' + path, ...(ver ? { parent_rev: ver } : {}) }),
 };
 const backend = () => isDbx() ? dbxRemote : ghRemote;
+
+/* =================== backup copy: a second service that only receives =================== */
+// cfg.mirror (this device only): { kind: 'dropbox', refresh, account, email } or { kind: 'github', repo, token }
+cfg.mirror = LS.get('mirror', null);
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+// the content hash each service reports, worked out here, so unchanged files are never sent again
+async function gitBlobSha(text) {
+  const b = new TextEncoder().encode(text), head = new TextEncoder().encode(`blob ${b.length}\0`);
+  const all = new Uint8Array(head.length + b.length); all.set(head); all.set(b, head.length);
+  return hex(await crypto.subtle.digest('SHA-1', all));
+}
+async function dbxHash(text) {
+  const b = new TextEncoder().encode(text), parts = [];
+  for (let i = 0; i < b.length; i += 4194304) parts.push(new Uint8Array(await crypto.subtle.digest('SHA-256', b.subarray(i, i + 4194304))));
+  const cat = new Uint8Array(parts.length * 32); parts.forEach((p, i) => cat.set(p, i * 32));
+  return hex(await crypto.subtle.digest('SHA-256', cat));
+}
+let mirrorApi = null;
+function mirrorRemote() {
+  const m = cfg.mirror;
+  if (!m) return null;
+  if (mirrorApi && mirrorApi.m === m) return mirrorApi;
+  if (m.kind === 'github') {
+    const g = ghClient(() => m);
+    let branch = null;
+    mirrorApi = { m, name: 'GitHub', g,
+      async list() {
+        if (!branch) { const info = await g.info(); branch = info.default_branch || 'main'; }
+        return new Map((await g.tree(branch)).filter(e => e.type === 'blob').map(e => [e.path, { ver: e.sha, hash: e.sha }]));
+      },
+      hash: gitBlobSha,
+      put: (path, text, ver) => g.write(path, text, ver, 'Backup ' + path),
+      remove: (path, ver) => g.remove(path, ver, 'Backup: delete ' + path) };
+  } else {
+    const d = dbxClient(() => m);
+    mirrorApi = { m, name: 'Dropbox', d,
+      async list() {
+        const out = new Map();
+        let r;
+        try { r = await d.call('rpc', 'files/list_folder', { path: '', recursive: true, limit: 2000 }); }
+        catch (e) { if (e.status === 404) return out; throw e; }
+        for (;;) {
+          for (const e of r.entries) if (e['.tag'] === 'file') out.set(e.path_display.replace(/^\//, ''), { ver: e.rev, hash: e.content_hash });
+          if (!r.has_more) break;
+          r = await d.call('rpc', 'files/list_folder/continue', { cursor: r.cursor });
+        }
+        return out;
+      },
+      hash: dbxHash,
+      put: (path, text) => d.call('up', 'files/upload', { path: '/' + path, mode: 'overwrite', autorename: false, mute: true }, text),
+      remove: path => d.call('rpc', 'files/delete_v2', { path: '/' + path }) };
+  }
+  return mirrorApi;
+}
+const mirror = { running: false, again: false, timer: null, sig: null, at: LS.get('mirrorAt', 0), err: null };
+function scheduleMirror(ms) { if (!cfg.mirror) return; clearTimeout(mirror.timer); mirror.timer = setTimeout(mirrorNow, ms); }
+const isMirrored = p => /\.md$/i.test(p) || p === ORDER_PATH || p === SETTINGS_PATH;
+// what is certain on the main service (or, without one, what is on this device): never changes still on their way
+function confirmedNotes() {
+  return [...notes.values()].filter(r => !r.deleted && (!synced() || !r.dirty));
+}
+async function mirrorNow() {
+  clearTimeout(mirror.timer); mirror.timer = null;
+  const api = mirrorRemote();
+  if (!api || !ready() || (synced() && !net.loaded)) return;
+  if (mirror.running) { mirror.again = true; return; }
+  mirror.running = true;
+  showMirrorUI();
+  try {
+    do { mirror.again = false; await mirrorOnce(api); } while (mirror.again && cfg.mirror === api.m);
+    mirror.err = null;
+  } catch (e) {
+    if (cfg.mirror !== api.m) return;
+    const offline = e instanceof ApiError && e.status === 0;
+    const msg = offline ? null : t('Backup copy on {0}: {1}', api.name, errText(e, api.name === 'Dropbox' ? 'dbx' : 'gh'));
+    if (msg && msg !== mirror.err) toast(msg, true);
+    mirror.err = msg;
+    scheduleMirror(offline ? 30000 : 120000);
+  } finally {
+    mirror.running = false;
+    showMirrorUI();
+  }
+}
+async function mirrorOnce(api) {
+  const mine = confirmedNotes();
+  if (!mine.length) return; // nothing here yet: never empty a copy
+  const sig = mine.map(r => r.path + '\u0000' + r.text.length + '\u0000' + r.text).sort().join('\u0001');
+  if (sig === mirror.sig && Date.now() - mirror.at < 300000) return; // nothing new since the last copy
+  const theirs = await api.list();
+  const want = new Map(mine.map(r => [r.path, r]));
+  for (const r of mine) {
+    const have = theirs.get(r.path);
+    if (have && have.hash === await api.hash(r.text)) continue;
+    try { await api.put(r.path, r.text, have && have.ver); }
+    catch (e) { if (e instanceof ApiError && (e.status === 409 || e.status === 422)) { mirror.again = true; continue; } throw e; }
+  }
+  // files the main service no longer has; notes still on their way (pending here) are left alone
+  const gone = [...theirs.keys()].filter(p => isMirrored(p) && !notes.has(p));
+  if (gone.length <= Math.max(3, theirs.size / 2)) {
+    for (const p of gone) {
+      try { await api.remove(p, theirs.get(p).ver); }
+      catch (e) { if (!(e instanceof ApiError && (e.status === 404 || e.status === 409))) throw e; }
+    }
+  }
+  if (cfg.mirror !== api.m) return;
+  mirror.sig = sig; mirror.at = Date.now(); LS.set('mirrorAt', mirror.at);
+}
 
 function errText(e, svc = isDbx() ? 'dbx' : 'gh') {
   if (!(e instanceof ApiError)) return String(e && e.message || e);
@@ -1225,7 +1367,7 @@ function markDirty(r) {
 /* =================== sync with GitHub =================== */
 const net = { online: true, running: false, again: false, lastErr: null, loaded: false };
 let syncTimer = null;
-function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
+function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); if (!synced()) scheduleMirror(Math.max(ms, 3000)); }
 async function syncNow() {
   clearTimeout(syncTimer); syncTimer = null;
   if (!synced()) return;
@@ -1235,6 +1377,7 @@ async function syncNow() {
     let rounds = 0;
     do { net.again = false; await syncOnce(); } while (net.again && ++rounds < 4);
     net.online = true; net.lastErr = null;
+    scheduleMirror(800);
   } catch (e) {
     if (e instanceof ApiError && e.status === 0) net.online = false; // offline: stay quiet, try again later
     else {
@@ -2916,11 +3059,15 @@ function showModeUI() {
   $('#localNote').classList.toggle('hidden', !(cfg.local && !synced()));
   $('#localWrap').classList.toggle('hidden', ready());
   $('#dbxWrap').classList.toggle('hidden', !DBX_KEY || isDbx());
+  // already on GitHub: this button moves the notes to Dropbox, so it says so and is not the obvious choice
+  $('#dbxBtn').textContent = isGH() ? t('Switch to Dropbox') : t('Connect Dropbox');
+  $('#dbxBtn').classList.toggle('primary', !isGH());
   $('#forgetRow').classList.toggle('hidden', !synced());
   $('.group.help').classList.toggle('hidden', !$('#ghDetails').open);
 }
 function showRepoWarn() {
   showModeUI();
+  showMirrorUI();
   const w = $('#repoWarn');
   const pub = isGH() && LS.get('private', true) === false;
   w.textContent = pub ? t('Warning: {0} is public, anyone can read your notes. Make it private on GitHub (Settings → Danger Zone → Change visibility).', cfg.repo) : '';
@@ -2968,6 +3115,7 @@ $('#connectBtn').addEventListener('click', async () => {
     const info = await gh.info();
     LS.set('repo', repo); LS.set('token', token); LS.set('private', !!info.private);
     const fromLocal = (cfg.local || isDbx()) && notes.size > 0;
+    if (cfg.mirror && cfg.mirror.kind === 'github') stopMirror(true);
     if (isDbx()) { revokeDbx(); cfg.dbx = null; LS.del('dbx'); dbx.access = null; }
     if (fromLocal) {
       // the notes on this device go up to GitHub: all of them become changes to send
@@ -3000,6 +3148,7 @@ $('#forgetBtn').addEventListener('click', async () => {
     text: t('The token and the copy of the notes on this device will be erased. The notes on GitHub are not touched.') + (n ? ' ' + t('{0} changes have not been sent to GitHub yet and will be lost.', n) : ''),
     buttons: [{ label: t('Cancel'), value: null }, { label: t('Disconnect'), value: 'ok', danger: true }] });
   if (!ok) return;
+  stopMirror(true);
   if (isDbx()) { revokeDbx(); cfg.dbx = null; LS.del('dbx'); dbx.access = null; }
   else { LS.del('token'); cfg.token = ''; $('#tokenIn').value = ''; }
   await resetLocal();
@@ -3019,23 +3168,24 @@ async function prepPkce() {
 // an app opened from the Home screen cannot get the answer back from another site: Dropbox shows a code to paste
 const homeApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const redirectUri = () => location.origin + location.pathname;
-async function connectDropbox() {
+async function connectDropbox(purpose = 'main') {
+  if (typeof purpose !== 'string') purpose = 'main';
   if (!pkce) { await prepPkce(); if (!pkce) return; }
   const p = pkce; pkce = null;
   const paste = homeApp();
   const q = new URLSearchParams({ client_id: DBX_KEY, response_type: 'code', code_challenge: p.challenge, code_challenge_method: 'S256',
     token_access_type: 'offline', ...(paste ? {} : { state: p.state, redirect_uri: redirectUri() }) });
   const url = 'https://www.dropbox.com/oauth2/authorize?' + q;
-  if (!paste) { LS.set('dbxPkce', { verifier: p.verifier, state: p.state }); location.assign(url); return; }
+  if (!paste) { LS.set('dbxPkce', { verifier: p.verifier, state: p.state, purpose }); location.assign(url); return; }
   window.open(url, '_blank');
   const input = el('input', { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
   const go_ = await ask({ title: t('Connect Dropbox'), text: t('In the Dropbox page that opened, sign in and tap “Allow”, then copy the code it shows and paste it here.'),
     body: el('div', {}, el('label', {}, t('Code')), input), buttons: [{ label: t('Cancel'), value: null }, { label: t('Connect'), value: 'ok', primary: true }] });
   prepPkce();
   const code = input.value.trim();
-  if (go_ && code) await finishDropbox(code, p.verifier, null);
+  if (go_ && code) await finishDropbox(code, p.verifier, null, purpose);
 }
-async function finishDropbox(code, verifier, redirect) {
+async function finishDropbox(code, verifier, redirect, purpose = 'main') {
   let d = null;
   try {
     const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', cache: 'no-store',
@@ -3043,6 +3193,15 @@ async function finishDropbox(code, verifier, redirect) {
     d = await res.json().catch(() => null);
     if (!res.ok || !d || !d.refresh_token) throw new Error();
   } catch { toast(t('Dropbox did not accept the connection: try again'), true); return; }
+  if (purpose === 'mirror') {
+    const tmp = dbxClient(() => ({ refresh: d.refresh_token }));
+    tmp.access = d.access_token; tmp.exp = Date.now() + (d.expires_in || 14400) * 1000;
+    let email = '';
+    try { email = (await tmp.call('rpc', 'users/get_current_account')).email || ''; } catch {}
+    startMirror({ kind: 'dropbox', refresh: d.refresh_token, account: d.account_id || '', email });
+    return;
+  }
+  if (cfg.mirror && cfg.mirror.kind === 'dropbox') stopMirror(true);
   const carry = notes.size > 0 && (cfg.local || isGH());
   if (isGH()) { LS.del('token'); cfg.token = ''; $('#tokenIn').value = ''; } // one service at a time
   cfg.local = false; LS.del('local');
@@ -3060,7 +3219,54 @@ async function finishDropbox(code, verifier, redirect) {
   syncNow();
 }
 function revokeDbx() { if (dbx.access) fetch('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }).catch(() => {}); }
-$('#dbxBtn').addEventListener('click', connectDropbox);
+$('#dbxBtn').addEventListener('click', () => connectDropbox('main'));
+
+function startMirror(m) {
+  cfg.mirror = m; LS.set('mirror', m);
+  mirror.sig = null; mirror.err = null; mirror.at = 0; LS.del('mirrorAt');
+  toast(t('Backup copy started on {0}', m.kind === 'github' ? 'GitHub' : 'Dropbox'));
+  showMirrorUI();
+  mirrorNow();
+}
+function stopMirror(quiet = false) {
+  if (!cfg.mirror) return;
+  const api = mirrorApi && mirrorApi.m === cfg.mirror ? mirrorApi : null;
+  if (api && api.d && api.d.access) fetch('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + api.d.access } }).catch(() => {});
+  cfg.mirror = null; mirrorApi = null; LS.del('mirror'); LS.del('mirrorAt');
+  clearTimeout(mirror.timer); mirror.sig = null; mirror.err = null; mirror.at = 0;
+  if (!quiet) toast(t('Backup copy stopped. The files already copied stay where they are.'));
+  showMirrorUI();
+}
+function showMirrorUI() {
+  const m = cfg.mirror;
+  $('#mirrorGroup').classList.toggle('hidden', !ready());
+  const st = $('#mirrorState'), when = $('#mirrorWhen');
+  st.textContent = !m ? '' : m.kind === 'github' ? t('Backup on GitHub ({0})', m.repo) : t('Backup on Dropbox ({0})', m.email || 'Dropbox');
+  st.classList.toggle('hidden', !m);
+  when.textContent = !m ? '' : mirror.running ? t('Copying…') : mirror.err ? mirror.err : mirror.at ? t('Last copy: {0}', new Date(mirror.at).toLocaleString(lang)) : t('Not copied yet');
+  when.classList.toggle('hidden', !m);
+  $('#mirrorRun').classList.toggle('hidden', !m);
+  $('#mirrorDbx').classList.toggle('hidden', !!m || !DBX_KEY || isDbx());
+  $('#mirrorGh').classList.toggle('hidden', !!m || isGH());
+}
+$('#mirrorDbxBtn').addEventListener('click', () => connectDropbox('mirror'));
+$('#mirrorNowBtn').addEventListener('click', () => { mirror.sig = null; mirror.err = null; showMirrorUI(); mirrorNow(); });
+$('#mirrorStopBtn').addEventListener('click', () => stopMirror());
+$('#mirrorGhBtn').addEventListener('click', async () => {
+  const repo = $('#mRepoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
+  const token = $('#mTokIn').value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { toast(t('Write the repository as owner/name'), true); return; }
+  if (!token) { toast(t('Paste the token'), true); return; }
+  if (isGH() && repo.toLowerCase() === cfg.repo.toLowerCase()) { toast(t('Choose a repository different from the one with the notes'), true); return; }
+  const btn = $('#mirrorGhBtn'); btn.disabled = true; btn.textContent = t('Connecting…');
+  try {
+    const info = await ghClient(() => ({ repo, token })).info();
+    if (!info.private) { toast(t('{0} is public: make it private before using it for the copy', repo), true); return; }
+    $('#mTokIn').value = '';
+    startMirror({ kind: 'github', repo, token });
+  } catch (e) { toast(errText(e, 'gh'), true); }
+  finally { btn.disabled = false; btn.textContent = t('Start the copy'); }
+});
 $('#ghDetails').addEventListener('toggle', () => $('.group.help').classList.toggle('hidden', !$('#ghDetails').open));
 
 /* =================== wiring =================== */
@@ -3119,7 +3325,7 @@ async function start() {
   if (qs.has('code') || qs.has('error')) {
     history.replaceState(null, '', location.pathname);
     const p = LS.get('dbxPkce', null); LS.del('dbxPkce');
-    if (qs.get('code') && p && p.state === qs.get('state')) dbxBack = { code: qs.get('code'), verifier: p.verifier };
+    if (qs.get('code') && p && p.state === qs.get('state')) dbxBack = { code: qs.get('code'), verifier: p.verifier, purpose: p.purpose || 'main' };
   }
   if (isDbx() && isGH()) { LS.del('token'); cfg.token = ''; }
   if (synced()) { cfg.local = false; LS.del('local'); }
@@ -3143,7 +3349,11 @@ async function start() {
   }
   setTimeout(() => { motionReady = true; }, 300);
   prepPkce();
-  if (dbxBack) { await finishDropbox(dbxBack.code, dbxBack.verifier, redirectUri()); return; }
+  if (dbxBack) {
+    await finishDropbox(dbxBack.code, dbxBack.verifier, redirectUri(), dbxBack.purpose);
+    if (dbxBack.purpose !== 'mirror') return;
+    openSettings();
+  }
   if (!ready()) { openSettings(); return; }
   if (!synced()) return; // only on this device
   syncNow();

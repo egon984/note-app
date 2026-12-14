@@ -7,6 +7,8 @@ Markdown notes with checklists, stored in a private GitHub repository and usable
 - **Colours**: a note's colour is kept in its own file, in a front matter line (`color: "#fff3a3"`). The exact colour is used in both themes; the text is black or white, whichever contrasts more.
 - **Offline**: the page and a copy of the notes stay on the device; changes made without a connection are sent when it comes back. If the same note changed elsewhere meanwhile, the page asks which version to keep.
 
+- **Import / export**: one note as `.md` (note menu), all notes or the notes of a tag as a `.zip` (⋮ menus); import `.md`/`.txt` files or a `.zip` (also from other apps, e.g. an Obsidian vault). On the phone exports open the share sheet (Save to Files, AirDrop…).
+
 Setup: open the page, enter the notes repository (`owner/name`) and a fine-grained token with *Contents: Read and write* on that repository only. The token is kept only on the device.
 
 On the iPhone: Share → *Add to Home Screen* (Safari, or Chrome on iOS 16.4+).

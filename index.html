@@ -430,6 +430,7 @@ pre code { background: none; padding: 0; }
 .row-btns button { border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 600; background: var(--hover); }
 .row-btns button.primary { background: var(--accent); color: var(--accent-fg); }
 .row-btns button.danger { color: var(--danger); }
+.warn.info { background: var(--sel); color: var(--fg); border-color: transparent; }
 </style>
 </head>
 <body data-view="tags">
@@ -547,10 +548,15 @@ pre code { background: none; padding: 0; }
           <button type="button" class="pill-btn flat" id="copyTokBtn" data-t="Copy">Copy</button>
         </div>
         <p class="hint" data-t="The token and a copy of the notes are kept only on this device.">The token and a copy of the notes are kept only on this device.</p>
+        <div id="localNote" class="warn info hidden" data-t="You are using the app without GitHub: the notes are only on this device. Export the full archive now and then as a backup, or connect a repository to sync them (the notes you have here will be uploaded).">You are using the app without GitHub: the notes are only on this device. Export the full archive now and then as a backup, or connect a repository to sync them (the notes you have here will be uploaded).</div>
         <div id="repoWarn" class="warn hidden"></div>
         <div class="row-btns">
           <button class="primary" id="connectBtn" data-t="Save and connect">Save and connect</button>
           <button class="danger" id="forgetBtn" data-t="Disconnect this device">Disconnect this device</button>
+        </div>
+        <div id="localWrap">
+          <p class="hint" data-t="No GitHub repository? You can also keep the notes only on this device, and connect a repository later.">No GitHub repository? You can also keep the notes only on this device, and connect a repository later.</p>
+          <div class="row-btns"><button id="localBtn" data-t="Use without GitHub">Use without GitHub</button></div>
         </div>
       </div>
       <div class="group help">
@@ -590,6 +596,10 @@ const IT = {
   'Language': 'Lingua', 'System': 'Sistema', 'GitHub repository': 'Repository GitHub',
   'Repository (owner/name)': 'Repository (proprietario/nome)', 'Access token': 'Token di accesso',
   'The token and a copy of the notes are kept only on this device.': 'Il token e una copia delle note restano solo su questo dispositivo.',
+  'You are using the app without GitHub: the notes are only on this device. Export the full archive now and then as a backup, or connect a repository to sync them (the notes you have here will be uploaded).': 'Stai usando l\'app senza GitHub: le note sono solo su questo dispositivo. Ogni tanto esporta l\'archivio completo come copia di sicurezza, oppure collega un repository per sincronizzarle (le note che hai qui verranno caricate).',
+  'No GitHub repository? You can also keep the notes only on this device, and connect a repository later.': 'Non hai un repository GitHub? Puoi anche tenere le note solo su questo dispositivo e collegare un repository più avanti.',
+  'Use without GitHub': 'Usa senza GitHub', 'Only on this device': 'Solo su questo dispositivo',
+  'Connected to {0}: uploading the notes from this device': 'Collegato a {0}: carico le note di questo dispositivo',
   'Save and connect': 'Salva e collega', 'Disconnect this device': 'Scollega questo dispositivo', 'How to create the token': 'Come creare il token',
   'All notes': 'Tutte le note', 'Untagged': 'Senza tag', 'Search results': 'Risultati della ricerca',
   'No notes yet. Tap + to create one.': 'Ancora nessuna nota. Tocca + per crearne una.',
@@ -722,7 +732,7 @@ function readSettingsFile() {
   try { return JSON.parse(r.text); } catch { return null; }
 }
 function saveSettingsFile() {
-  if (!cfg.repo || !cfg.token) return;
+  if (!ready()) return;
   const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), updated: Date.now() }, null, 1) + '\n';
   let r = notes.get(SETTINGS_PATH);
   if (!r) { r = { path: SETTINGS_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(SETTINGS_PATH, r); }
@@ -932,7 +942,10 @@ function paint(elm, hex) {
 }
 
 /* =================== GitHub API =================== */
-const cfg = { repo: LS.get('repo', ''), token: LS.get('token', '') };
+const cfg = { repo: LS.get('repo', ''), token: LS.get('token', ''), local: LS.get('local', false) };
+const LOCAL_OWNER = '\u0000local';
+const synced = () => !!(cfg.repo && cfg.token);   // connected to GitHub
+const ready = () => synced() || cfg.local;          // the notes can be used (GitHub or only this device)
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const gh = {
   async req(method, path, body) {
@@ -1253,9 +1266,10 @@ async function resolveConflict(r, theirs, sha) {
 }
 function updateNet() {
   const n = pendingCount();
-  const txt = !net.online ? t('Offline') + (n ? ' · ' + t('{0} waiting', n) : '') : '';
+  const txt = !net.online && synced() ? t('Offline') + (n ? ' · ' + t('{0} waiting', n) : '') : '';
   $$('.net').forEach(b => { b.textContent = txt; b.classList.toggle('hidden', !txt); });
   $('#refreshBtn').classList.toggle('spin', net.running);
+  $('#refreshBtn').classList.toggle('hidden', !synced());
 }
 
 /* =================== navigation =================== */
@@ -1349,7 +1363,7 @@ const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 function renderTags() {
   const list = $('#tagList'); list.textContent = '';
-  if (!cfg.repo || !cfg.token) { list.append(el('div', { class: 'empty' }, t('Connect a repository in the settings'))); return; }
+  if (!ready()) { list.append(el('div', { class: 'empty' }, t('Connect a repository in the settings'))); return; }
   const all = visible();
   if (state.query.trim() && !wide()) {
     // phone: results appear right under the search field
@@ -1411,11 +1425,11 @@ function renderGrid() {
   const q = state.query.trim();
   const trash = !q && state.tag === TRASH;
   const title = q ? t('Search results') : trash ? t('Trash') : !state.tag ? t('All notes') : state.tag === UNTAGGED ? t('Untagged') : state.tag === FAV ? t('Favourites') : state.tag;
-  const list = (cfg.repo && cfg.token) ? filtered() : [];
+  const list = ready() ? filtered() : [];
   const h = $('#gridTitle'); h.textContent = title;
   if (list.length) h.append(el('small', {}, String(list.length)));
   const grid = $('#grid'); grid.textContent = '';
-  if (!cfg.repo || !cfg.token) return;
+  if (!ready()) return;
   if (!net.loaded && !notes.size) { grid.append(el('div', { class: 'empty' }, t('Loading…'))); return; }
   if (!list.length) {
     grid.append(el('div', { class: 'empty' }, q ? t('No results') : trash ? t('The trash is empty') : state.tag === FAV ? t('No favourite notes yet. Tap ☆ in a note to add it.') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
@@ -1539,9 +1553,9 @@ function updateStatus() {
   updateNet();
   const s = $('#status');
   const r = state.cur;
-  s.classList.toggle('pending', !!(r && r.dirty));
+  s.classList.toggle('pending', !!(r && r.dirty && synced()));
   s.title = '';
-  if (!r) { s.textContent = ''; return; }
+  if (!r || !synced()) { s.textContent = ''; return; }
   if (r.dirty) {
     clearTimeout(savedFlash); savedFlash = 'pending';
     s.textContent = net.online ? t('Saving…') : t('Saved on this device');
@@ -2183,7 +2197,7 @@ function moveNote(r, path, text) {
   return n;
 }
 async function newNote() {
-  if (!cfg.repo || !cfg.token) { openSettings(); return; }
+  if (!ready()) { openSettings(); return; }
   commitEditor();
   const titleIn = el('input', { autocomplete: 'off', enterkeyhint: 'done' });
   const picker = tagPicker(state.tag && state.tag !== UNTAGGED && !state.query ? [state.tag] : []);
@@ -2458,7 +2472,7 @@ $('#moreBtn').addEventListener('click', e => {
     openMenu(e.currentTarget, [
       { label: t('Restore'), action: () => { restoreNotes([r]); leaveNote(); } },
       { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
-      history_, '-',
+      ...(synced() ? [history_] : []), '-',
       { label: t('Delete forever…'), danger: true, action: async () => { if (await purgeNotes([r])) leaveNote(); } },
     ]);
     return;
@@ -2471,7 +2485,7 @@ $('#moreBtn').addEventListener('click', e => {
     { label: t('Tags…'), action: editTags },
     { label: t('Rename…'), action: renameNote },
     { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
-    { label: t('Version history'), action: () => window.open(`https://github.com/${cfg.repo}/commits/${encodeURIComponent(net.branch || 'main')}/${gh.enc(r.path)}`, '_blank', 'noopener') },
+    ...(synced() ? [history_] : []),
     '-',
     { label: t('Move to the trash'), danger: true, action: deleteNote },
   ]);
@@ -2571,7 +2585,7 @@ function exportArchive() {
   const ord = notes.get(ORDER_PATH);
   if (ord && !ord.deleted) files.push({ name: ORDER_PATH, text: ord.text });
   files.push({ name: MANIFEST, text: JSON.stringify({
-    app: 'note-app', version: 1, exported: new Date().toISOString(), repository: cfg.repo,
+    app: 'note-app', version: 1, exported: new Date().toISOString(), repository: synced() ? cfg.repo : '',
     notes: visible().length, trash: trashed().length,
     settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents() },
   }, null, 1) + '\n' });
@@ -2683,7 +2697,7 @@ async function importFiles(fileList) {
   scheduleSync(300);
 }
 function pickImport() {
-  if (!cfg.repo || !cfg.token) { openSettings(); return; }
+  if (!ready()) { openSettings(); return; }
   const inp = $('#importIn');
   inp.value = '';
   inp.click();
@@ -2792,8 +2806,14 @@ function hideSettings() {
   sp.classList.add('closing-pane');
   a.onfinish = () => { sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
 }
-function closeSettings() { if (cfg.repo && cfg.token) hideSettings(); }
+function closeSettings() { if (ready()) hideSettings(); }
+function showModeUI() {
+  $('#localNote').classList.toggle('hidden', !(cfg.local && !synced()));
+  $('#localWrap').classList.toggle('hidden', ready());
+  $('#forgetBtn').classList.toggle('hidden', !synced());
+}
 function showRepoWarn() {
+  showModeUI();
   const w = $('#repoWarn');
   const pub = cfg.repo && cfg.token && LS.get('private', true) === false;
   w.textContent = pub ? t('Warning: {0} is public, anyone can read your notes. Make it private on GitHub (Settings → Danger Zone → Change visibility).', cfg.repo) : '';
@@ -2830,15 +2850,32 @@ $('#connectBtn').addEventListener('click', async () => {
   try {
     const info = await gh.info();
     LS.set('repo', repo); LS.set('token', token); LS.set('private', !!info.private);
-    if (old.repo !== repo) { await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', ''); }
+    const fromLocal = cfg.local;
+    if (fromLocal) {
+      // the notes made on this device go up to GitHub: mark them all as changes to send
+      cfg.local = false; LS.del('local');
+      for (const r of notes.values()) { r.sha = null; if (!r.deleted) { r.dirty = true; persist(r, true); } else removeLocal(r.path); }
+      net.loaded = false;
+      await store.set('repo', repo);
+    } else if (old.repo !== repo) { await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', ''); }
     net.branch = info.default_branch || 'main'; net.online = true; net.lastErr = null;
-    toast(t('Connected to {0}', repo));
+    toast(fromLocal && notes.size ? t('Connected to {0}: uploading the notes from this device', repo) : t('Connected to {0}', repo));
     showRepoWarn();
     if (info.private) hideSettings();
     renderTags(); renderGrid();
     syncNow();
   } catch (e) { Object.assign(cfg, old); toast(errText(e), true); }
   finally { btn.disabled = false; btn.textContent = t('Save and connect'); }
+});
+$('#localBtn').addEventListener('click', async () => {
+  cfg.local = true; LS.set('local', true);
+  await resetLocal();
+  await store.set('repo', LOCAL_OWNER).catch(() => {});
+  net.loaded = true; await store.set('loaded', true).catch(() => {});
+  showRepoWarn();
+  hideSettings();
+  renderTags(); renderGrid(); renderNote(); updateNet();
+  toast(t('Only on this device'));
 });
 $('#forgetBtn').addEventListener('click', async () => {
   const n = pendingCount();
@@ -2902,13 +2939,15 @@ async function start() {
   $('#accentIn').addEventListener('change', e => { setAccent(e.target.value); rememberAccent(e.target.value); });
   await store.open();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
-  if (cfg.repo && cfg.token) {
+  if (synced()) { cfg.local = false; LS.del('local'); }
+  if (ready()) {
+    const want = cfg.local ? LOCAL_OWNER : cfg.repo;
     const owner = await store.get('repo').catch(() => null);
-    if (owner && owner !== cfg.repo) await resetLocal();
-    await store.set('repo', cfg.repo).catch(() => {});
+    if (owner && owner !== want) await resetLocal();
+    await store.set('repo', want).catch(() => {});
     for (const r of (await store.all().catch(() => null)) || []) notes.set(r.path, r);
     applySettingsFile();
-    net.loaded = !!(await store.get('loaded').catch(() => false));
+    net.loaded = cfg.local || !!(await store.get('loaded').catch(() => false));
   }
   // where to start: phone → tags, computer → pages; a link to a note opens it
   const m = location.hash.match(/^#n=(.*)$/);
@@ -2920,7 +2959,8 @@ async function start() {
     openNote(decodeURIComponent(m[1]));
   }
   setTimeout(() => { motionReady = true; }, 300);
-  if (!cfg.repo || !cfg.token) { openSettings(); return; }
+  if (!ready()) { openSettings(); return; }
+  if (!synced()) return; // only on this device
   syncNow();
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

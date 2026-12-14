@@ -117,6 +117,41 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 .newtag input { flex: 1; min-width: 0; }
 .note-tags { display: flex; flex-wrap: wrap; gap: 6px; max-width: 820px; margin: 0 auto; padding: 12px 20px 0; }
 .colored .chip { border-color: var(--line); }
+.selonly { display: none !important; }
+body.selecting .selonly { display: flex !important; }
+body.selecting #gridPane .nosel { display: none !important; }
+#selCount { flex: 1; }
+#selActions {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 14px); z-index: 6;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow);
+  padding: 6px; gap: 2px; max-width: calc(100% - 20px);
+}
+#selActions button {
+  border: 0; background: transparent; border-radius: 12px; padding: 6px 12px; min-width: 70px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--fg);
+}
+#selActions button:hover:not(:disabled) { background: var(--hover); }
+#selActions button:disabled { opacity: .35; cursor: default; }
+#selActions button.danger { color: var(--danger); }
+#selActions svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.page { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.page .tick {
+  position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--dim); background: var(--card); display: none; align-items: center; justify-content: center;
+}
+.page .tick svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 3.2; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+body.selecting .page .tick { display: flex; }
+.page.selected { outline: 3px solid var(--accent); outline-offset: 2px; }
+.page.selected .tick { background: var(--accent); border-color: var(--accent); }
+.page.selected .tick svg { opacity: 1; }
+body.selecting .page .pt { padding-right: 26px; }
+.trash-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: 820px; margin: 12px auto 0; padding: 10px 14px;
+  border-radius: 12px; background: var(--hover); color: var(--fg); font-size: 14px;
+}
+.trash-banner span { flex: 1; min-width: 160px; }
+.trash-banner.hidden { display: none; }
+.danger-txt { color: var(--danger) !important; }
 .tag-sep { height: 1px; background: var(--line); margin: 6px 12px; }
 .empty { color: var(--dim); text-align: center; padding: 48px 24px; }
 
@@ -294,13 +329,17 @@ pre code { background: none; padding: 0; }
   <!-- pages of the selected tag -->
   <section id="gridPane" class="pane">
     <header class="bar">
-      <button class="icon-btn phone-only" id="gridBack" data-ta="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
-      <h1 id="gridTitle"></h1>
-      <span class="net hidden"></span>
-      <button class="icon-btn" id="gridMenuBtn" data-ta="Import and export"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></button>
+      <button class="icon-btn phone-only nosel" id="gridBack" data-ta="Back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+      <h1 id="gridTitle" class="nosel"></h1>
+      <span class="net hidden nosel"></span>
+      <button class="icon-btn selonly" id="selClose" data-ta="Exit selection"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <h1 id="selCount" class="selonly"></h1>
+      <button class="pill-btn flat selonly" id="selAll" data-t="Select all">Select all</button>
+      <button class="icon-btn nosel" id="gridMenuBtn" data-ta="Import and export"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></button>
     </header>
     <div id="grid"></div>
-    <button class="fab" id="newBtn" data-ta="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div id="selActions" class="selonly"></div>
+    <button class="fab nosel" id="newBtn" data-ta="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   </section>
 
   <!-- one note -->
@@ -315,6 +354,11 @@ pre code { background: none; padding: 0; }
     </header>
     <div id="noteBody">
       <div id="viewWrap">
+        <div id="trashBanner" class="trash-banner hidden">
+          <span data-t="This note is in the trash">This note is in the trash</span>
+          <button class="pill-btn" id="restoreBtn" data-t="Restore">Restore</button>
+          <button class="pill-btn flat danger-txt" id="purgeBtn" data-t="Delete forever">Delete forever</button>
+        </div>
         <div id="noteTags" class="note-tags"></div>
         <div id="view"></div>
         <div class="add-bar"><input id="addInput" enterkeyhint="enter" autocomplete="off" data-tp="Add an item"></div>
@@ -457,6 +501,15 @@ const IT = {
   'What should happen to the notes with the same name?': 'Cosa fare con le note che hanno lo stesso nome?',
   'Replace': 'Sostituisci', 'Keep both': 'Tienile tutte e due', 'Skip': 'Salta',
   'Importing…': 'Importazione…',
+  'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
+  'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
+  'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
+  'Delete forever': 'Elimina definitivamente', 'Delete forever…': 'Elimina definitivamente…',
+  'Delete “{0}” forever?': 'Eliminare definitivamente «{0}»?', 'Delete {0} notes forever?': 'Eliminare definitivamente {0} note?',
+  'Empty the trash…': 'Svuota il cestino…', 'This note is in the trash': 'Questa nota è nel cestino',
+  'Select notes': 'Seleziona note', 'Select all': 'Seleziona tutte', 'Select none': 'Deseleziona tutte', 'Exit selection': 'Esci dalla selezione',
+  '1 selected': '1 selezionata', '{0} selected': '{0} selezionate', 'Add tags': 'Aggiungi tag', 'Add tags to {0} notes': 'Aggiungi tag a {0} note',
+  'Export': 'Esporta',
   'Red': 'Rosso', 'Orange': 'Arancione', 'Yellow': 'Giallo', 'Green': 'Verde', 'Teal': 'Verde acqua', 'Light blue': 'Azzurro',
   'Blue': 'Blu', 'Purple': 'Viola', 'Pink': 'Rosa', 'Sand': 'Sabbia', 'Grey': 'Grigio',
   'tokstep1': 'Apri <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (token <i>fine-grained</i>).',
@@ -579,9 +632,12 @@ function tagsInFM(text) {
 }
 const setTags = (text, tags) => editFM(text, 'tags', tags.length ? [`tags: [${tags.map(x => '"' + x + '"').join(', ')}]`] : []);
 // a note's tags: the ones in its front matter, plus its folder for notes kept in a folder
+const TRASH_DIR = '.trash/';
+const inTrash = r => r.path.startsWith(TRASH_DIR);
+const realPath = p => p.startsWith(TRASH_DIR) ? p.slice(TRASH_DIR.length) : p;
 function noteTags(r) {
   const out = tagsInFM(r.text);
-  const d = dirOf(r.path);
+  const d = dirOf(realPath(r.path));
   if (d && !out.some(x => x.toLowerCase() === d.toLowerCase())) out.unshift(d);
   return out;
 }
@@ -696,7 +752,8 @@ function persist(r, now = false) {
 }
 function flushPersist() { for (const [p] of persistTimers) { const r = notes.get(p); if (r) persist(r, true); } }
 function removeLocal(path) { notes.delete(path); clearTimeout(persistTimers.get(path)); persistTimers.delete(path); store.del(path).catch(console.error); }
-const visible = () => [...notes.values()].filter(r => !r.deleted);
+const visible = () => [...notes.values()].filter(r => !r.deleted && !inTrash(r));
+const trashed = () => [...notes.values()].filter(r => !r.deleted && inTrash(r));
 const pendingCount = () => [...notes.values()].filter(r => r.dirty).length;
 function markDirty(r) {
   r.dirty = true; r.mtime = Date.now();
@@ -841,7 +898,7 @@ function updateNet() {
 /* =================== navigation =================== */
 // views: tags → grid → note (on the phone one at a time; on the computer the tags stay on the left)
 const state = { view: 'tags', tag: LS.get('tag', ''), query: '', cur: null, editing: false };
-const UNTAGGED = '\u0000';
+const UNTAGGED = '\u0000', TRASH = '\u0002';
 const wide = () => window.matchMedia('(min-width: 860px)').matches;
 function setView(v) { state.view = v; document.body.dataset.view = v; }
 function hashFor(view) {
@@ -855,6 +912,7 @@ function go(view, replace = false) {
   applyView(view);
 }
 function applyView(view) {
+  if (state.selecting && view !== 'grid') setSelecting(false);
   if (view !== 'note' && state.cur) closeNote();
   setView(view);
   renderTags(); renderGrid(); renderNote();
@@ -870,6 +928,7 @@ window.addEventListener('popstate', () => {
   applyView(v === 'note' ? 'grid' : v);
 });
 function selectTag(tag) {
+  if (state.selecting) setSelecting(false);
   state.tag = tag; LS.set('tag', tag);
   if (state.query) { state.query = ''; $('#search').value = ''; }
   if (wide()) {
@@ -892,6 +951,7 @@ function tagsOf(list) {
 const ICON_ALL = '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V7"/></svg>';
 const ICON_TAG = '<svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>';
 const ICON_NONE = '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const CHEV = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 function renderTags() {
   const list = $('#tagList'); list.textContent = '';
@@ -927,6 +987,8 @@ function renderTags() {
     for (const [name, count] of tags) list.append(row(name, name, count, ICON_TAG));
     if (untagged) list.append(row(UNTAGGED, t('Untagged'), untagged, ICON_NONE));
   }
+  list.append(el('div', { class: 'tag-sep' }));
+  list.append(row(TRASH, t('Trash'), trashed().length, ICON_TRASH));
 }
 
 /* =================== pages grid =================== */
@@ -937,10 +999,10 @@ function inTag(r, tag) {
   return tags.some(x => x.toLowerCase() === tag.toLowerCase());
 }
 function filtered() {
-  let list = visible();
   const q = fold(state.query.trim());
+  let list = !q && state.tag === TRASH ? trashed() : visible();
   if (q) list = list.filter(r => fold(titleOf(r.path)).includes(q) || fold(r.text).includes(q) || noteTags(r).some(x => fold(x).includes(q)));
-  else list = list.filter(r => inTag(r, state.tag));
+  else if (state.tag !== TRASH) list = list.filter(r => inTag(r, state.tag));
   return list.sort((a, b) => collator.compare(titleOf(a.path), titleOf(b.path)) || collator.compare(a.path, b.path));
 }
 function summary(body) {
@@ -950,7 +1012,8 @@ function summary(body) {
 }
 function renderGrid() {
   const q = state.query.trim();
-  const title = q ? t('Search results') : !state.tag ? t('All notes') : state.tag === UNTAGGED ? t('Untagged') : state.tag;
+  const trash = !q && state.tag === TRASH;
+  const title = q ? t('Search results') : trash ? t('Trash') : !state.tag ? t('All notes') : state.tag === UNTAGGED ? t('Untagged') : state.tag;
   const list = (cfg.repo && cfg.token) ? filtered() : [];
   const h = $('#gridTitle'); h.textContent = title;
   if (list.length) h.append(el('small', {}, String(list.length)));
@@ -958,20 +1021,27 @@ function renderGrid() {
   if (!cfg.repo || !cfg.token) return;
   if (!net.loaded && !notes.size) { grid.append(el('div', { class: 'empty' }, t('Loading…'))); return; }
   if (!list.length) {
-    grid.append(el('div', { class: 'empty' }, q ? t('No results') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
+    grid.append(el('div', { class: 'empty' }, q ? t('No results') : trash ? t('The trash is empty') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
+    if (state.selecting) setSelecting(false);
     return;
   }
   const cur = (state.tag || '').toLowerCase();
   for (const r of list) {
     const body = bodyOf(r.text);
-    const page = el('button', { class: 'page', 'data-path': r.path, onclick: () => openNote(r.path) },
+    const page = el('button', { class: 'page' + (state.sel.has(r.path) ? ' selected' : ''), 'data-path': r.path, onclick: e => pageClick(e, r.path) },
+      el('span', { class: 'tick', html: CHECK_SVG }),
       el('div', { class: 'pt' }, titleOf(r.path)),
       el('div', { class: 'mini', html: body.trim() ? renderMarkdown(body, true) : `<p class="ph">${esc(t('Empty note'))}</p>` }),
       el('div', { class: 'pf' }, el('span', {}, [noteTags(r).filter(x => q || x.toLowerCase() !== cur).join(', '), summary(body)].filter(Boolean).join(' · ')),
         r.dirty ? el('span', { class: 'pending', title: t('Saved on this device') }) : null));
     paint(page, colorOf(r.text));
+    addLongPress(page, r.path);
     grid.append(el('div', { class: 'cell' }, page));
   }
+  state.order = list.map(r => r.path);
+  // forget selected notes that are no longer shown
+  for (const p of [...state.sel]) if (!state.order.includes(p)) state.sel.delete(p);
+  if (state.selecting) renderSelBar();
 }
 
 /* =================== markdown =================== */
@@ -1119,9 +1189,14 @@ function renderNote() {
   $('#editBtn').textContent = editing ? t('Done') : t('Edit');
   $('#editBtn').classList.toggle('flat', !editing);
   const body = bodyOf(r.text);
+  const trash = inTrash(r);
+  $('#trashBanner').classList.toggle('hidden', !trash);
+  $('#editBtn').classList.toggle('hidden', trash);
+  $('#colorBtn').classList.toggle('hidden', trash);
+  $('.add-bar').classList.toggle('hidden', trash);
   const bar = $('#noteTags'); bar.textContent = '';
-  for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: editTags }, x));
-  bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
+  for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: trash ? null : editTags }, x));
+  if (!trash) bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
   if (editing) { const ed = $('#editor'); if (ed.value !== body) ed.value = body; }
   else $('#view').innerHTML = body.trim() ? renderMarkdown(body) : `<p class="placeholder">${esc(t('Empty note. Tap Edit to write, or add an item below.'))}</p>`;
 }
@@ -1157,7 +1232,7 @@ function toggleTask(lineNo) {
   else renderNote();
 }
 $('#view').addEventListener('click', e => {
-  if (e.target.closest('a')) return;
+  if (e.target.closest('a') || !state.cur || inTrash(state.cur)) return;
   const row = e.target.closest('.task-row');
   if (row) toggleTask(+row.parentElement.dataset.line);
 });
@@ -1197,7 +1272,7 @@ $('#addInput').addEventListener('keydown', e => {
 /* ---------- edit mode ---------- */
 const ed = $('#editor');
 function setEditing(on) {
-  if (!state.cur) return;
+  if (!state.cur || (on && inTrash(state.cur))) return;
   if (!on) commitEditor();
   state.editing = on;
   renderNote();
@@ -1427,32 +1502,155 @@ async function editTags() {
   const ok = await ask({ title: t('Tags of the note'), body: picker.el, buttons: [
     { label: t('Cancel'), value: null }, { label: t('Save'), value: 'ok', primary: true }] });
   if (!ok || state.cur !== r) return;
-  const tags = picker.value();
-  const same = tags.length === noteTags(r).length && tags.every((x, i) => x === noteTags(r)[i]);
-  if (same) return;
+  if (applyTags(r, picker.value())) { renderNote(); renderTags(); renderGrid(); updateStatus(); scheduleSync(300); }
+}
+function applyTags(r, tags) {
+  const now = noteTags(r);
+  if (tags.length === now.length && tags.every((x, i) => x === now[i])) return false;
   if (dirOf(r.path)) {
     // a note kept in a folder: bring it out, its folder becomes an ordinary tag
     const path = joinPath('', titleOf(r.path));
-    if (taken(path, r)) { toast(t('A note with this name already exists'), true); return; }
+    if (taken(path, r)) { toast(t('A note with this name already exists'), true); return false; }
     moveNote(r, path, setTags(r.text, tags));
   } else {
     r.text = setTags(r.text, tags);
     markDirty(r);
   }
-  renderNote(); renderTags(); renderGrid(); updateStatus();
+  return true;
+}
+function freePath(path) {
+  let p = path;
+  for (let i = 2; taken(p); i++) p = joinPath(dirOf(path), `${titleOf(path)} (${i})`);
+  return p;
+}
+function trashNotes(list) {
+  for (const r of list) if (!inTrash(r)) moveNote(r, freePath(TRASH_DIR + r.path), r.text);
+  toast(list.length === 1 ? t('Moved to the trash') : t('{0} notes moved to the trash', list.length));
+  afterBulk();
+}
+function restoreNotes(list) {
+  for (const r of list) if (inTrash(r)) moveNote(r, freePath(realPath(r.path)), r.text);
+  toast(list.length === 1 ? t('Restored') : t('{0} notes restored', list.length));
+  afterBulk();
+}
+async function purgeNotes(list) {
+  if (!list.length) return false;
+  const ok = await ask({
+    title: list.length === 1 ? t('Delete “{0}” forever?', titleOf(list[0].path)) : t('Delete {0} notes forever?', list.length),
+    text: t('You can still recover it from the history of the repository on GitHub.'),
+    buttons: [{ label: t('Cancel'), value: null }, { label: t('Delete forever'), value: 'ok', danger: true }] });
+  if (!ok) return false;
+  for (const r of list) {
+    if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
+  }
+  afterBulk();
+  return true;
+}
+function afterBulk() {
+  if (state.selecting) setSelecting(false);
+  renderTags(); renderGrid(); updateNet();
   scheduleSync(300);
 }
-async function deleteNote() {
-  const r = state.cur; if (!r) return;
-  const ok = await ask({ title: t('Delete “{0}”?', titleOf(r.path)), text: t('You can still recover it from the history of the repository on GitHub.'),
-    buttons: [{ label: t('Cancel'), value: null }, { label: t('Delete', ''), value: 'ok', danger: true }] });
-  if (!ok) return;
-  state.editing = false;
-  if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
-  state.cur = null;
+function leaveNote() {
+  state.editing = false; state.cur = null;
+  $('#toolbar').classList.add('hidden');
   goBack();
-  scheduleSync(300);
 }
+function deleteNote() {
+  const r = state.cur; if (!r) return;
+  commitEditor();
+  trashNotes([r]);
+  leaveNote();
+}
+$('#restoreBtn').addEventListener('click', () => { const r = state.cur; if (r) { restoreNotes([r]); leaveNote(); } });
+$('#purgeBtn').addEventListener('click', async () => { const r = state.cur; if (r && await purgeNotes([r])) leaveNote(); });
+
+/* ---------- several notes at once ---------- */
+state.sel = new Set(); state.selecting = false; state.order = []; state.anchor = null;
+function setSelecting(on) {
+  state.selecting = on;
+  if (!on) { state.sel.clear(); state.anchor = null; }
+  document.body.classList.toggle('selecting', on);
+  $$('#grid .page').forEach(p => p.classList.toggle('selected', state.sel.has(p.dataset.path)));
+  if (on) renderSelBar();
+}
+function toggleSel(path, range = false) {
+  if (range && state.anchor && state.order.includes(state.anchor)) {
+    const [a, b] = [state.order.indexOf(state.anchor), state.order.indexOf(path)].sort((x, y) => x - y);
+    for (const p of state.order.slice(a, b + 1)) state.sel.add(p);
+  } else {
+    state.sel.has(path) ? state.sel.delete(path) : state.sel.add(path);
+    state.anchor = path;
+  }
+  if (!state.selecting) setSelecting(true);
+  $$('#grid .page').forEach(p => p.classList.toggle('selected', state.sel.has(p.dataset.path)));
+  if (!state.sel.size) setSelecting(false); else renderSelBar();
+}
+let longPressed = false;
+function pageClick(e, path) {
+  if (longPressed) { longPressed = false; e.preventDefault(); return; }
+  if (state.selecting || e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); toggleSel(path, e.shiftKey); return; }
+  openNote(path);
+}
+function addLongPress(page, path) {
+  let timer = null, x0 = 0, y0 = 0;
+  page.addEventListener('pointerdown', e => {
+    longPressed = false; // iOS may not send a click after a long press
+    if (e.pointerType === 'mouse') return;
+    x0 = e.clientX; y0 = e.clientY;
+    timer = setTimeout(() => { timer = null; longPressed = true; if (navigator.vibrate) navigator.vibrate(10); toggleSel(path); }, 450);
+  });
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  page.addEventListener('pointerup', cancel);
+  page.addEventListener('pointercancel', cancel);
+  page.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10) cancel(); });
+  page.addEventListener('contextmenu', e => { if (e.pointerType !== 'mouse' && !window.matchMedia('(pointer: fine)').matches) e.preventDefault(); });
+}
+const ACT_ICONS = {
+  trash: ICON_TRASH,
+  tag: '<svg viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.3"/></svg>',
+  colour: '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10" cy="7" r="1.1"/><circle cx="14.5" cy="7" r="1.1"/><circle cx="17" cy="11" r="1.1"/></svg>',
+  export: '<svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>',
+  restore: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v6h6"/></svg>',
+  purge: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11l4 6M14 11l-4 6"/></svg>',
+};
+const selected = () => state.order.filter(p => state.sel.has(p)).map(p => notes.get(p)).filter(Boolean);
+function renderSelBar() {
+  const n = state.sel.size;
+  $('#selCount').textContent = n === 1 ? t('1 selected') : t('{0} selected', n);
+  $('#selAll').textContent = n === state.order.length ? t('Select none') : t('Select all');
+  const bar = $('#selActions'); bar.textContent = '';
+  const act = (icon, label, fn, danger) => bar.append(el('button', { class: danger ? 'danger' : '', disabled: !n, onclick: fn }, el('span', { html: ACT_ICONS[icon] }), label));
+  if (state.tag === TRASH && !state.query.trim()) {
+    act('restore', t('Restore'), () => restoreNotes(selected()));
+    act('purge', t('Delete forever'), () => purgeNotes(selected()), true);
+  } else {
+    act('trash', t('Move to trash'), () => trashNotes(selected()));
+    act('tag', t('Add tags'), addTagsToSelected);
+    act('colour', t('Colour'), () => pickColor(selected()));
+    act('export', t('Export'), () => { const l = selected(); exportNotes(l, l.length === 1 ? { single: true } : { name: t('Notes') }); });
+  }
+}
+async function addTagsToSelected() {
+  const list = selected(); if (!list.length) return;
+  const picker = tagPicker([]);
+  const ok = await ask({ title: t('Add tags to {0} notes', list.length), body: picker.el, buttons: [
+    { label: t('Cancel'), value: null }, { label: t('Add'), value: 'ok', primary: true }] });
+  if (!ok) return;
+  const add = picker.value();
+  if (!add.length) return;
+  for (const r of list) {
+    const now = noteTags(r);
+    applyTags(r, [...now, ...add.filter(x => !now.some(y => y.toLowerCase() === x.toLowerCase()))]);
+  }
+  afterBulk();
+}
+$('#selClose').addEventListener('click', () => setSelecting(false));
+$('#selAll').addEventListener('click', () => {
+  if (state.sel.size === state.order.length) state.sel.clear(); else state.order.forEach(p => state.sel.add(p));
+  $$('#grid .page').forEach(p => p.classList.toggle('selected', state.sel.has(p.dataset.path)));
+  if (!state.sel.size) setSelecting(false); else renderSelBar();
+});
 function setAllTasks(mode) {
   commitEditor();
   let count = 0;
@@ -1465,18 +1663,19 @@ function setAllTasks(mode) {
   if (!count) { toast(t('No checked items')); return; }
   renderNote();
 }
-function pickColor() {
-  const r = state.cur; if (!r) return;
+function pickColor(list) {
+  if (!Array.isArray(list)) list = state.cur ? [state.cur] : [];
+  if (!list.length) return;
   commitEditor();
-  const cur = colorOf(r.text);
+  const colours = new Set(list.map(r => colorOf(r.text)));
+  const cur = colours.size === 1 ? [...colours][0] : undefined;
   const apply = c => {
-    if (c === colorOf(r.text)) return;
-    r.text = setColor(r.text, c); markDirty(r);
+    for (const r of list) if (colorOf(r.text) !== c) { r.text = setColor(r.text, c); markDirty(r); }
     renderNote(); renderGrid();
     $$('.sw', grid).forEach(b => b.classList.toggle('on', (b.dataset.c || null) === c));
   };
   const grid = el('div', { class: 'swatches' });
-  grid.append(el('button', { class: 'sw none' + (!cur ? ' on' : ''), title: t('No colour'), 'aria-label': t('No colour'), onclick: () => apply(null) }));
+  grid.append(el('button', { class: 'sw none' + (cur === null ? ' on' : ''), title: t('No colour'), 'aria-label': t('No colour'), onclick: () => apply(null) }));
   for (const [name, hex] of PALETTE) {
     const b = el('button', { class: 'sw' + (cur === hex ? ' on' : ''), 'data-c': hex, title: t(name), 'aria-label': t(name), onclick: () => apply(hex) });
     b.style.background = hex;
@@ -1512,21 +1711,31 @@ function openMenu(anchor, items) {
 }
 $('#moreBtn').addEventListener('click', e => {
   const r = state.cur; if (!r) return;
+  const history_ = { label: t('Version history'), action: () => window.open(`https://github.com/${cfg.repo}/commits/${encodeURIComponent(net.branch || 'main')}/${gh.enc(r.path)}`, '_blank', 'noopener') };
+  if (inTrash(r)) {
+    openMenu(e.currentTarget, [
+      { label: t('Restore'), action: () => { restoreNotes([r]); leaveNote(); } },
+      { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
+      history_, '-',
+      { label: t('Delete forever…'), danger: true, action: async () => { if (await purgeNotes([r])) leaveNote(); } },
+    ]);
+    return;
+  }
   openMenu(e.currentTarget, [
     { label: t('Uncheck all items'), action: () => setAllTasks('uncheck') },
     { label: t('Remove checked items'), action: () => setAllTasks('remove') },
     '-',
-    { label: t('Colour…'), action: pickColor },
+    { label: t('Colour…'), action: () => pickColor() },
     { label: t('Tags…'), action: editTags },
     { label: t('Rename…'), action: renameNote },
     { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
     { label: t('Version history'), action: () => window.open(`https://github.com/${cfg.repo}/commits/${encodeURIComponent(net.branch || 'main')}/${gh.enc(r.path)}`, '_blank', 'noopener') },
     '-',
-    { label: t('Delete…'), danger: true, action: deleteNote },
+    { label: t('Move to the trash'), danger: true, action: deleteNote },
   ]);
 });
-$('#colorBtn').addEventListener('click', pickColor);
-$('#noteTitle').addEventListener('click', () => { if (state.cur) renameNote(); });
+$('#colorBtn').addEventListener('click', () => pickColor());
+$('#noteTitle').addEventListener('click', () => { if (state.cur && !inTrash(state.cur)) renameNote(); });
 
 /* =================== import & export =================== */
 // a tiny ZIP writer (stored, UTF-8 names) and reader (stored or deflate) — no libraries
@@ -1676,7 +1885,13 @@ $('#libMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, [
   { label: t('Import notes…'), action: pickImport },
   { label: t('Export all notes (.zip)'), action: () => exportNotes(visible(), { name: t('Notes') }) },
 ]));
-$('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, [
+$('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state.tag === TRASH && !state.query.trim() ? [
+  { label: t('Select notes'), action: () => { if (state.order.length) setSelecting(true); } },
+  '-',
+  { label: t('Empty the trash…'), danger: true, action: () => purgeNotes(trashed()) },
+] : [
+  { label: t('Select notes'), action: () => { if (state.order.length) setSelecting(true); } },
+  '-',
   { label: t('Export these notes (.zip)'), action: () => exportNotes(filtered(), { name: t('Notes') + ' - ' + (($('#gridTitle').firstChild || {}).textContent || '') }) },
   { label: t('Import notes…'), action: pickImport },
 ]));
@@ -1754,7 +1969,8 @@ $('#forgetBtn').addEventListener('click', async () => {
 $('#newBtn').addEventListener('click', newNote);
 $('#newBtnTags').addEventListener('click', newNote);
 $('#backBtn').addEventListener('click', goBack);
-$('#gridBack').addEventListener('click', () => { if (history.state && history.state.view === 'grid') history.back(); else go('tags', true); });
+$('#gridBack').addEventListener('click', () => {
+  if (state.selecting) { setSelecting(false); return; } if (history.state && history.state.view === 'grid') history.back(); else go('tags', true); });
 $('#refreshBtn').addEventListener('click', () => { commitEditor(); net.lastErr = null; syncNow(); });
 $('#search').addEventListener('input', e => {
   state.query = e.target.value.trim() ? e.target.value : '';
@@ -1779,6 +1995,15 @@ window.matchMedia('(min-width: 860px)').addEventListener('change', () => {
 });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && state.cur) { e.preventDefault(); setEditing(!state.editing); }
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || document.querySelector('.scrim');
+  if (typing || state.view === 'note' || !$('#gridPane').offsetParent) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && state.order.length) {
+    e.preventDefault(); state.order.forEach(p => state.sel.add(p)); setSelecting(true);
+  } else if (e.key === 'Escape' && state.selecting) setSelecting(false);
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selecting && state.sel.size) {
+    e.preventDefault();
+    state.tag === TRASH && !state.query.trim() ? purgeNotes(selected()) : trashNotes(selected());
+  }
 });
 
 async function start() {

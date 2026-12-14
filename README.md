@@ -9,6 +9,8 @@ Markdown notes with checklists, stored in a private GitHub repository and usable
 
 - **Import / export**: one note as `.md` (note menu), all notes or the notes of a tag as a `.zip` (⋮ menus); import `.md`/`.txt` files or a `.zip` (also from other apps, e.g. an Obsidian vault). On the phone exports open the share sheet (Save to Files, AirDrop…).
 
+- **Selection & trash**: select several notes (Ctrl/⌘+click, Shift+click, long press on the phone, or ⋮ → Select notes) to move them to the trash, add tags, change colour or export them. The trash is the hidden `.trash/` folder of the notes repository: it never empties by itself; notes can be restored to where they were or deleted for good.
+
 Setup: open the page, enter the notes repository (`owner/name`) and a fine-grained token with *Contents: Read and write* on that repository only. The token is kept only on the device.
 
 On the iPhone: Share → *Add to Home Screen* (Safari, or Chrome on iOS 16.4+).

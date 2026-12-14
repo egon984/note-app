@@ -430,6 +430,12 @@ pre code { background: none; padding: 0; }
 .row-btns button { border: 0; border-radius: 10px; padding: 11px 18px; font-weight: 600; background: var(--hover); }
 .row-btns button.primary { background: var(--accent); color: var(--accent-fg); }
 .row-btns button.danger { color: var(--danger); }
+.sync-state { font-size: 15px; font-weight: 600; margin: 2px 0 4px; display: flex; align-items: center; gap: 8px; }
+.sync-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--check); flex: none; }
+.sync-state.local::before { background: var(--dim); }
+#ghDetails { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+#ghDetails > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
+#dbxWrap + #ghDetails, .sync-state + #localNote + #dbxWrap.hidden + #ghDetails { }
 .warn.info { background: var(--sel); color: var(--fg); border-color: transparent; }
 </style>
 </head>
@@ -538,25 +544,31 @@ pre code { background: none; padding: 0; }
         <p class="hint" data-t="Colours chosen here are saved among your colours.">Colours chosen here are saved among your colours.</p>
       </div>
       <div class="group">
-        <h3 data-t="GitHub repository">GitHub repository</h3>
-        <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
-        <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
-        <label for="tokenIn" data-t="Access token">Access token</label>
-        <div class="token-row">
-          <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
-          <button type="button" class="pill-btn flat" id="showTokBtn" data-t="Show">Show</button>
-          <button type="button" class="pill-btn flat" id="copyTokBtn" data-t="Copy">Copy</button>
+        <h3 data-t="Sync">Sync</h3>
+        <div id="syncState" class="sync-state hidden"></div>
+        <div id="localNote" class="warn info hidden" data-t="The notes are only on this device. Export the full archive now and then as a backup, or connect Dropbox or GitHub to sync them (the notes you have here will be uploaded).">The notes are only on this device. Export the full archive now and then as a backup, or connect Dropbox or GitHub to sync them (the notes you have here will be uploaded).</div>
+        <div id="dbxWrap">
+          <div class="row-btns"><button class="primary" id="dbxBtn" data-t="Connect Dropbox">Connect Dropbox</button></div>
+          <p class="hint" data-t="The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.">The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.</p>
         </div>
-        <p class="hint" data-t="The token and a copy of the notes are kept only on this device.">The token and a copy of the notes are kept only on this device.</p>
-        <div id="localNote" class="warn info hidden" data-t="You are using the app without GitHub: the notes are only on this device. Export the full archive now and then as a backup, or connect a repository to sync them (the notes you have here will be uploaded).">You are using the app without GitHub: the notes are only on this device. Export the full archive now and then as a backup, or connect a repository to sync them (the notes you have here will be uploaded).</div>
-        <div id="repoWarn" class="warn hidden"></div>
-        <div class="row-btns">
-          <button class="primary" id="connectBtn" data-t="Save and connect">Save and connect</button>
-          <button class="danger" id="forgetBtn" data-t="Disconnect this device">Disconnect this device</button>
-        </div>
+        <details id="ghDetails">
+          <summary data-t="GitHub repository">GitHub repository</summary>
+          <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
+          <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
+          <label for="tokenIn" data-t="Access token">Access token</label>
+          <div class="token-row">
+            <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+            <button type="button" class="pill-btn flat" id="showTokBtn" data-t="Show">Show</button>
+            <button type="button" class="pill-btn flat" id="copyTokBtn" data-t="Copy">Copy</button>
+          </div>
+          <p class="hint" data-t="The token and a copy of the notes are kept only on this device.">The token and a copy of the notes are kept only on this device.</p>
+          <div id="repoWarn" class="warn hidden"></div>
+          <div class="row-btns"><button class="primary" id="connectBtn" data-t="Save and connect">Save and connect</button></div>
+        </details>
+        <div class="row-btns" id="forgetRow"><button class="danger" id="forgetBtn" data-t="Disconnect this device">Disconnect this device</button></div>
         <div id="localWrap">
-          <p class="hint" data-t="No GitHub repository? You can also keep the notes only on this device, and connect a repository later.">No GitHub repository? You can also keep the notes only on this device, and connect a repository later.</p>
-          <div class="row-btns"><button id="localBtn" data-t="Use without GitHub">Use without GitHub</button></div>
+          <p class="hint" data-t="Don't want to sync? You can also keep the notes only on this device, and connect a service later.">Don't want to sync? You can also keep the notes only on this device, and connect a service later.</p>
+          <div class="row-btns"><button id="localBtn" data-t="Use only on this device">Use only on this device</button></div>
         </div>
       </div>
       <div class="group help">
@@ -600,6 +612,18 @@ const IT = {
   'No GitHub repository? You can also keep the notes only on this device, and connect a repository later.': 'Non hai un repository GitHub? Puoi anche tenere le note solo su questo dispositivo e collegare un repository più avanti.',
   'Use without GitHub': 'Usa senza GitHub', 'Only on this device': 'Solo su questo dispositivo',
   'Connected to {0}: uploading the notes from this device': 'Collegato a {0}: carico le note di questo dispositivo',
+  'Sync': 'Sincronizzazione', 'Connect Dropbox': 'Collega Dropbox', 'Connect': 'Collega', 'Code': 'Codice',
+  'The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.': 'Le note vengono salvate come file .md nella cartella Apps del tuo Dropbox; l\'app non vede il resto. Una copia resta su questo dispositivo, così funzionano anche offline.',
+  'The notes are only on this device. Export the full archive now and then as a backup, or connect Dropbox or GitHub to sync them (the notes you have here will be uploaded).': 'Le note sono solo su questo dispositivo. Ogni tanto esporta l\'archivio completo come copia di sicurezza, oppure collega Dropbox o GitHub per sincronizzarle (le note che hai qui verranno caricate).',
+  "Don't want to sync? You can also keep the notes only on this device, and connect a service later.": 'Non vuoi sincronizzare? Puoi anche tenere le note solo su questo dispositivo e collegare un servizio più avanti.',
+  'Use only on this device': 'Usa solo su questo dispositivo',
+  'Connected to Dropbox ({0})': 'Collegato a Dropbox ({0})', 'Connected to Dropbox': 'Collegato a Dropbox', 'Connected to GitHub ({0})': 'Collegato a GitHub ({0})',
+  'No connection to Dropbox': 'Nessuna connessione a Dropbox',
+  'Dropbox access is no longer valid: connect again': 'L\'accesso a Dropbox non è più valido: collegati di nuovo',
+  'Dropbox did not accept the connection: try again': 'Dropbox non ha accettato il collegamento: riprova',
+  'In the Dropbox page that opened, sign in and tap “Allow”, then copy the code it shows and paste it here.': 'Nella pagina di Dropbox che si è aperta accedi e tocca «Consenti», poi copia il codice che compare e incollalo qui.',
+  'The copy of the notes on this device will be erased and Dropbox will be disconnected. The notes on Dropbox are not touched.': 'La copia delle note su questo dispositivo verrà cancellata e Dropbox verrà scollegato. Le note su Dropbox non vengono toccate.',
+  '{0} changes have not been sent yet and will be lost.': '{0} modifiche non sono ancora state inviate e andranno perse.',
   'Save and connect': 'Salva e collega', 'Disconnect this device': 'Scollega questo dispositivo', 'How to create the token': 'Come creare il token',
   'All notes': 'Tutte le note', 'Untagged': 'Senza tag', 'Search results': 'Risultati della ricerca',
   'No notes yet. Tap + to create one.': 'Ancora nessuna nota. Tocca + per crearne una.',
@@ -942,9 +966,11 @@ function paint(elm, hex) {
 }
 
 /* =================== GitHub API =================== */
-const cfg = { repo: LS.get('repo', ''), token: LS.get('token', ''), local: LS.get('local', false) };
+const cfg = { repo: LS.get('repo', ''), token: LS.get('token', ''), local: LS.get('local', false), dbx: LS.get('dbx', null) };
 const LOCAL_OWNER = '\u0000local';
-const synced = () => !!(cfg.repo && cfg.token);   // connected to GitHub
+const isGH = () => !!(cfg.repo && cfg.token);
+const isDbx = () => !!(cfg.dbx && cfg.dbx.refresh);
+const synced = () => isGH() || isDbx();             // connected to a service
 const ready = () => synced() || cfg.local;          // the notes can be used (GitHub or only this device)
 class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const gh = {
@@ -978,8 +1004,85 @@ const gh = {
   },
   remove(path, sha, message) { return this.req('DELETE', '/contents/' + this.enc(path), { message, sha }); },
 };
-function errText(e) {
+/* ---------- Dropbox: OAuth with PKCE (no server, no secret), refresh token kept on this device ---------- */
+const DBX_KEY = ''; // the "App key" of the app registered on dropbox.com/developers
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const asciiJSON = v => JSON.stringify(v).replace(/[\u007f-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+const dbx = {
+  access: null, exp: 0,
+  async token() {
+    if (this.access && Date.now() < this.exp - 60000) return this.access;
+    let res;
+    try {
+      res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', cache: 'no-store',
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: cfg.dbx.refresh, client_id: DBX_KEY }) });
+    } catch { throw new ApiError(0, t('No connection to Dropbox')); }
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok || !d.access_token) throw new ApiError(res.status >= 500 ? res.status : 401, d.error_description || d.error || String(res.status));
+    this.access = d.access_token; this.exp = Date.now() + (d.expires_in || 14400) * 1000;
+    return this.access;
+  },
+  // kind 'rpc': JSON in and out; 'up': arg in the header, bytes in the body; 'down': arg in the header, bytes out
+  async call(kind, ep, arg, body, retry = true) {
+    const headers = { Authorization: 'Bearer ' + await this.token() };
+    let payload;
+    if (kind === 'rpc') { if (arg !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(arg); } }
+    else { headers['Dropbox-API-Arg'] = asciiJSON(arg); if (body != null) { headers['Content-Type'] = 'application/octet-stream'; payload = body; } }
+    let res;
+    try { res = await fetch(`https://${kind === 'rpc' ? 'api' : 'content'}.dropboxapi.com/2/${ep}`, { method: 'POST', headers, body: payload, cache: 'no-store' }); }
+    catch { throw new ApiError(0, t('No connection to Dropbox')); }
+    if (res.status === 401 && retry) { this.access = null; return this.call(kind, ep, arg, body, false); }
+    if (!res.ok) {
+      let d = null; try { d = await res.json(); } catch {}
+      const sum = (d && d.error_summary) || res.statusText || String(res.status);
+      throw new ApiError(res.status === 409 ? (/not_found/.test(sum) ? 404 : 409) : res.status, sum);
+    }
+    return kind === 'down' ? res.text() : res.json();
+  },
+};
+// the same four operations on either service; "ver" is GitHub's blob sha or Dropbox's rev
+const ghRemote = {
+  async list() {
+    if (!net.branch) {
+      const info = await gh.info();
+      net.branch = info.default_branch || 'main';
+      LS.set('private', !!info.private);
+    }
+    return new Map((await gh.tree(net.branch)).filter(e => e.type === 'blob').map(e => [e.path, e.sha]));
+  },
+  read: (path, ver) => gh.blob(ver),
+  write: (path, text, ver) => gh.write(path, text, ver, (ver ? 'Update ' : 'Create ') + path),
+  remove: (path, ver) => gh.remove(path, ver, 'Delete ' + path),
+};
+const dbxRemote = {
+  async list() {
+    const out = new Map();
+    let d;
+    try { d = await dbx.call('rpc', 'files/list_folder', { path: '', recursive: true, limit: 2000 }); }
+    catch (e) { if (e.status === 404) return out; throw e; }
+    for (;;) {
+      for (const e of d.entries) if (e['.tag'] === 'file') out.set(e.path_display.replace(/^\//, ''), e.rev);
+      if (!d.has_more) break;
+      d = await dbx.call('rpc', 'files/list_folder/continue', { cursor: d.cursor });
+    }
+    return out;
+  },
+  read: (path, ver) => dbx.call('down', 'files/download', { path: 'rev:' + ver }),
+  async write(path, text, ver) {
+    const d = await dbx.call('up', 'files/upload', { path: '/' + path, mode: ver ? { '.tag': 'update', update: ver } : 'add', autorename: false, mute: true, strict_conflict: true }, text); // a string body goes out as UTF-8
+    return d.rev;
+  },
+  remove: (path, ver) => dbx.call('rpc', 'files/delete_v2', { path: '/' + path, ...(ver ? { parent_rev: ver } : {}) }),
+};
+const backend = () => isDbx() ? dbxRemote : ghRemote;
+
+function errText(e, svc = isDbx() ? 'dbx' : 'gh') {
   if (!(e instanceof ApiError)) return String(e && e.message || e);
+  if (svc === 'dbx') {
+    if (e.status === 0) return t('No connection to Dropbox');
+    if (e.status === 401) return t('Dropbox access is no longer valid: connect again');
+    return 'Dropbox: ' + e.message;
+  }
   if (e.status === 0) return t('No connection to GitHub');
   if (e.status === 401) return t('The token is not valid or has expired');
   if (e.status === 403) return t('Access denied: check the permissions of the token');
@@ -1125,7 +1228,7 @@ let syncTimer = null;
 function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
 async function syncNow() {
   clearTimeout(syncTimer); syncTimer = null;
-  if (!cfg.repo || !cfg.token) return;
+  if (!synced()) return;
   if (net.running) { net.again = true; return; }
   net.running = true; updateNet();
   try {
@@ -1152,13 +1255,8 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); }));
 }
 async function syncOnce() {
-  if (!net.branch) {
-    const info = await gh.info();
-    net.branch = info.default_branch || 'main';
-    LS.set('private', !!info.private);
-  }
-  const tree = await gh.tree(net.branch);
-  const remote = new Map(tree.filter(e => e.type === 'blob' && (/\.md$/i.test(e.path) || e.path === ORDER_PATH || e.path === SETTINGS_PATH)).map(e => [e.path, e.sha]));
+  const api = backend();
+  const remote = new Map([...await api.list()].filter(([p]) => /\.md$/i.test(p) || p === ORDER_PATH || p === SETTINGS_PATH));
   let changedView = false;
 
   // 1. bring in what changed on GitHub
@@ -1169,7 +1267,7 @@ async function syncOnce() {
     fetches.push([path, sha]);
   }
   const fetched = new Map();
-  await pool(fetches, 6, async ([path, sha]) => { fetched.set(path, await gh.blob(sha)); });
+  await pool(fetches, 6, async ([path, sha]) => { fetched.set(path, await api.read(path, sha)); });
   for (const [path, sha] of fetches) {
     const theirs = fetched.get(path);
     let r = notes.get(path);
@@ -1216,11 +1314,11 @@ async function syncOnce() {
   for (const r of out) {
     try {
       if (r.deleted) {
-        if (r.sha) await gh.remove(r.path, r.sha, 'Delete ' + r.path);
+        if (r.sha) await api.remove(r.path, r.sha);
         removeLocal(r.path);
       } else {
         const text = r.text;
-        r.sha = await gh.write(r.path, text, r.sha, (r.sha ? 'Update ' : 'Create ') + r.path);
+        r.sha = await api.write(r.path, text, r.sha);
         if (r.text === text) r.dirty = false;
         persist(r, true);
       }
@@ -2472,7 +2570,7 @@ $('#moreBtn').addEventListener('click', e => {
     openMenu(e.currentTarget, [
       { label: t('Restore'), action: () => { restoreNotes([r]); leaveNote(); } },
       { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
-      ...(synced() ? [history_] : []), '-',
+      ...(isGH() ? [history_] : []), '-',
       { label: t('Delete forever…'), danger: true, action: async () => { if (await purgeNotes([r])) leaveNote(); } },
     ]);
     return;
@@ -2485,7 +2583,7 @@ $('#moreBtn').addEventListener('click', e => {
     { label: t('Tags…'), action: editTags },
     { label: t('Rename…'), action: renameNote },
     { label: t('Export…'), action: () => exportNotes([r], { single: true }) },
-    ...(synced() ? [history_] : []),
+    ...(isGH() ? [history_] : []),
     '-',
     { label: t('Move to the trash'), danger: true, action: deleteNote },
   ]);
@@ -2585,7 +2683,7 @@ function exportArchive() {
   const ord = notes.get(ORDER_PATH);
   if (ord && !ord.deleted) files.push({ name: ORDER_PATH, text: ord.text });
   files.push({ name: MANIFEST, text: JSON.stringify({
-    app: 'note-app', version: 1, exported: new Date().toISOString(), repository: synced() ? cfg.repo : '',
+    app: 'note-app', version: 1, exported: new Date().toISOString(), repository: isGH() ? cfg.repo : isDbx() ? 'dropbox' : '',
     notes: visible().length, trash: trashed().length,
     settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents() },
   }, null, 1) + '\n' });
@@ -2789,6 +2887,8 @@ $('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state
 
 /* =================== settings =================== */
 function openSettings() {
+  $('#ghDetails').open = isGH() || !DBX_KEY;
+  prepPkce();
   $('#repoIn').value = cfg.repo || 'egon984/note';
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
@@ -2808,16 +2908,33 @@ function hideSettings() {
 }
 function closeSettings() { if (ready()) hideSettings(); }
 function showModeUI() {
+  const st = $('#syncState');
+  st.textContent = isDbx() ? (cfg.dbx.email ? t('Connected to Dropbox ({0})', cfg.dbx.email) : t('Connected to Dropbox'))
+    : isGH() ? t('Connected to GitHub ({0})', cfg.repo) : cfg.local ? t('Only on this device') : '';
+  st.classList.toggle('hidden', !st.textContent);
+  st.classList.toggle('local', !synced());
   $('#localNote').classList.toggle('hidden', !(cfg.local && !synced()));
   $('#localWrap').classList.toggle('hidden', ready());
-  $('#forgetBtn').classList.toggle('hidden', !synced());
+  $('#dbxWrap').classList.toggle('hidden', !DBX_KEY || isDbx());
+  $('#forgetRow').classList.toggle('hidden', !synced());
+  $('.group.help').classList.toggle('hidden', !$('#ghDetails').open);
 }
 function showRepoWarn() {
   showModeUI();
   const w = $('#repoWarn');
-  const pub = cfg.repo && cfg.token && LS.get('private', true) === false;
+  const pub = isGH() && LS.get('private', true) === false;
   w.textContent = pub ? t('Warning: {0} is public, anyone can read your notes. Make it private on GitHub (Settings → Danger Zone → Change visibility).', cfg.repo) : '';
   w.classList.toggle('hidden', !pub);
+}
+// the notes on this device move to another service: all of them are sent there as new
+async function adoptNotes(owner) {
+  for (const r of [...notes.values()]) {
+    r.sha = null;
+    if (r.deleted) removeLocal(r.path); else { r.dirty = true; persist(r, true); }
+  }
+  net.loaded = false; net.branch = null;
+  await store.set('repo', owner).catch(() => {});
+  await store.set('loaded', false).catch(() => {});
 }
 async function resetLocal() {
   closeNote();
@@ -2850,21 +2967,21 @@ $('#connectBtn').addEventListener('click', async () => {
   try {
     const info = await gh.info();
     LS.set('repo', repo); LS.set('token', token); LS.set('private', !!info.private);
-    const fromLocal = cfg.local;
+    const fromLocal = (cfg.local || isDbx()) && notes.size > 0;
+    if (isDbx()) { revokeDbx(); cfg.dbx = null; LS.del('dbx'); dbx.access = null; }
     if (fromLocal) {
-      // the notes made on this device go up to GitHub: mark them all as changes to send
+      // the notes on this device go up to GitHub: all of them become changes to send
       cfg.local = false; LS.del('local');
-      for (const r of notes.values()) { r.sha = null; if (!r.deleted) { r.dirty = true; persist(r, true); } else removeLocal(r.path); }
-      net.loaded = false;
-      await store.set('repo', repo);
-    } else if (old.repo !== repo) { await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', ''); }
+      await adoptNotes(repo);
+    } else if (cfg.local || old.repo !== repo || !old.token) {
+      cfg.local = false; LS.del('local'); await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', ''); }
     net.branch = info.default_branch || 'main'; net.online = true; net.lastErr = null;
     toast(fromLocal && notes.size ? t('Connected to {0}: uploading the notes from this device', repo) : t('Connected to {0}', repo));
     showRepoWarn();
     if (info.private) hideSettings();
     renderTags(); renderGrid();
     syncNow();
-  } catch (e) { Object.assign(cfg, old); toast(errText(e), true); }
+  } catch (e) { Object.assign(cfg, old); toast(errText(e, 'gh'), true); }
   finally { btn.disabled = false; btn.textContent = t('Save and connect'); }
 });
 $('#localBtn').addEventListener('click', async () => {
@@ -2883,11 +3000,68 @@ $('#forgetBtn').addEventListener('click', async () => {
     text: t('The token and the copy of the notes on this device will be erased. The notes on GitHub are not touched.') + (n ? ' ' + t('{0} changes have not been sent to GitHub yet and will be lost.', n) : ''),
     buttons: [{ label: t('Cancel'), value: null }, { label: t('Disconnect'), value: 'ok', danger: true }] });
   if (!ok) return;
-  LS.del('token'); cfg.token = ''; $('#tokenIn').value = '';
+  if (isDbx()) { revokeDbx(); cfg.dbx = null; LS.del('dbx'); dbx.access = null; }
+  else { LS.del('token'); cfg.token = ''; $('#tokenIn').value = ''; }
   await resetLocal();
+  showRepoWarn();
   go('tags', true);
   toast(t('This device is disconnected'));
 });
+
+/* ---------- connect Dropbox ---------- */
+let pkce = null; // made ahead, so the click can open Dropbox right away (Safari blocks late pop-ups)
+async function prepPkce() {
+  if (pkce || !DBX_KEY || !(window.crypto && crypto.subtle)) return;
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+  pkce = { verifier, challenge, state: b64url(crypto.getRandomValues(new Uint8Array(12))) };
+}
+// an app opened from the Home screen cannot get the answer back from another site: Dropbox shows a code to paste
+const homeApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const redirectUri = () => location.origin + location.pathname;
+async function connectDropbox() {
+  if (!pkce) { await prepPkce(); if (!pkce) return; }
+  const p = pkce; pkce = null;
+  const paste = homeApp();
+  const q = new URLSearchParams({ client_id: DBX_KEY, response_type: 'code', code_challenge: p.challenge, code_challenge_method: 'S256',
+    token_access_type: 'offline', ...(paste ? {} : { state: p.state, redirect_uri: redirectUri() }) });
+  const url = 'https://www.dropbox.com/oauth2/authorize?' + q;
+  if (!paste) { LS.set('dbxPkce', { verifier: p.verifier, state: p.state }); location.assign(url); return; }
+  window.open(url, '_blank');
+  const input = el('input', { autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done' });
+  const go_ = await ask({ title: t('Connect Dropbox'), text: t('In the Dropbox page that opened, sign in and tap “Allow”, then copy the code it shows and paste it here.'),
+    body: el('div', {}, el('label', {}, t('Code')), input), buttons: [{ label: t('Cancel'), value: null }, { label: t('Connect'), value: 'ok', primary: true }] });
+  prepPkce();
+  const code = input.value.trim();
+  if (go_ && code) await finishDropbox(code, p.verifier, null);
+}
+async function finishDropbox(code, verifier, redirect) {
+  let d = null;
+  try {
+    const res = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', cache: 'no-store',
+      body: new URLSearchParams({ code, grant_type: 'authorization_code', code_verifier: verifier, client_id: DBX_KEY, ...(redirect ? { redirect_uri: redirect } : {}) }) });
+    d = await res.json().catch(() => null);
+    if (!res.ok || !d || !d.refresh_token) throw new Error();
+  } catch { toast(t('Dropbox did not accept the connection: try again'), true); return; }
+  const carry = notes.size > 0 && (cfg.local || isGH());
+  if (isGH()) { LS.del('token'); cfg.token = ''; $('#tokenIn').value = ''; } // one service at a time
+  cfg.local = false; LS.del('local');
+  cfg.dbx = { refresh: d.refresh_token, account: d.account_id || '', email: '' };
+  dbx.access = d.access_token; dbx.exp = Date.now() + (d.expires_in || 14400) * 1000;
+  try { cfg.dbx.email = (await dbx.call('rpc', 'users/get_current_account')).email || ''; } catch {}
+  LS.set('dbx', cfg.dbx);
+  const owner = 'dropbox:' + cfg.dbx.account;
+  if (carry) await adoptNotes(owner);
+  else if ((await store.get('repo').catch(() => null)) !== owner) { await resetLocal(); await store.set('repo', owner).catch(() => {}); state.tag = ''; LS.set('tag', ''); }
+  net.online = true; net.lastErr = null;
+  toast(carry ? t('Connected to {0}: uploading the notes from this device', 'Dropbox') : t('Connected to Dropbox'));
+  showRepoWarn(); hideSettings();
+  renderTags(); renderGrid(); renderNote(); updateNet();
+  syncNow();
+}
+function revokeDbx() { if (dbx.access) fetch('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }).catch(() => {}); }
+$('#dbxBtn').addEventListener('click', connectDropbox);
+$('#ghDetails').addEventListener('toggle', () => $('.group.help').classList.toggle('hidden', !$('#ghDetails').open));
 
 /* =================== wiring =================== */
 $('#newBtn').addEventListener('click', newNote);
@@ -2907,7 +3081,7 @@ $('#search').addEventListener('input', e => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { commitEditor(); flushPersist(); if (pendingCount()) syncNow(); }
-  else if (cfg.token) syncNow();
+  else if (synced()) syncNow();
 });
 window.addEventListener('pagehide', () => { commitEditor(); flushPersist(); });
 window.addEventListener('online', () => syncNow());
@@ -2939,9 +3113,18 @@ async function start() {
   $('#accentIn').addEventListener('change', e => { setAccent(e.target.value); rememberAccent(e.target.value); });
   await store.open();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
+  // back from Dropbox's page with the answer in the address
+  const qs = new URLSearchParams(location.search);
+  let dbxBack = null;
+  if (qs.has('code') || qs.has('error')) {
+    history.replaceState(null, '', location.pathname);
+    const p = LS.get('dbxPkce', null); LS.del('dbxPkce');
+    if (qs.get('code') && p && p.state === qs.get('state')) dbxBack = { code: qs.get('code'), verifier: p.verifier };
+  }
+  if (isDbx() && isGH()) { LS.del('token'); cfg.token = ''; }
   if (synced()) { cfg.local = false; LS.del('local'); }
   if (ready()) {
-    const want = cfg.local ? LOCAL_OWNER : cfg.repo;
+    const want = isDbx() ? 'dropbox:' + cfg.dbx.account : cfg.local ? LOCAL_OWNER : cfg.repo;
     const owner = await store.get('repo').catch(() => null);
     if (owner && owner !== want) await resetLocal();
     await store.set('repo', want).catch(() => {});
@@ -2959,6 +3142,8 @@ async function start() {
     openNote(decodeURIComponent(m[1]));
   }
   setTimeout(() => { motionReady = true; }, 300);
+  prepPkce();
+  if (dbxBack) { await finishDropbox(dbxBack.code, dbxBack.verifier, redirectUri()); return; }
   if (!ready()) { openSettings(); return; }
   if (!synced()) return; // only on this device
   syncNow();

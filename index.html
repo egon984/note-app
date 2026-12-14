@@ -337,6 +337,9 @@ pre code { background: none; padding: 0; }
 .dialog .btns button.primary { background: var(--accent); color: var(--accent-fg); }
 .dialog .btns button.danger { background: var(--danger); color: #fff; }
 .dialog .btns.stack { flex-direction: column; align-items: stretch; }
+.group .swatches { grid-template-columns: repeat(10, 1fr); max-width: 460px; }
+@media (max-width: 500px) { .group .swatches { grid-template-columns: repeat(5, 1fr); } }
+.sw.default { font-size: 11px; font-weight: 700; color: #fff; }
 .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 12px; }
 .sw {
   aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); position: relative; padding: 0;
@@ -470,6 +473,12 @@ pre code { background: none; padding: 0; }
         </select>
       </div>
       <div class="group">
+        <h3 data-t="Appearance">Appearance</h3>
+        <label data-t="Accent colour">Accent colour</label>
+        <div class="swatches" id="accentSw"></div>
+        <div class="custom-row"><input type="color" id="accentIn"><span data-t="Custom colour">Custom colour</span></div>
+      </div>
+      <div class="group">
         <h3 data-t="GitHub repository">GitHub repository</h3>
         <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
         <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
@@ -584,6 +593,7 @@ const IT = {
   'Export the whole archive (.zip)': 'Esporta tutto l’archivio (.zip)', 'Restore this archive?': 'Ripristinare questo archivio?',
   'It contains {0}.': 'Contiene {0}.', 'Exported on {0}.': 'Esportato il {0}.', '{0} notes': '{0} note', '{0} in the trash': '{0} nel cestino',
   'the custom order': 'l’ordine personalizzato', 'the settings': 'le impostazioni', 'Archive restored: {0} notes': 'Archivio ripristinato: {0} note',
+  'Appearance': 'Aspetto', 'Accent colour': 'Colore d’accento', 'Default': 'Predefinito', 'Slate': 'Ardesia',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -615,6 +625,49 @@ function t(s, ...args) {
   let r = (lang === 'it' && IT[s]) || EN_HTML[s] || s;
   args.forEach((v, i) => { r = r.replace('{' + i + '}', v); });
   return r;
+}
+/* ---------- accent colour (this device) ---------- */
+const ACCENTS = [['Blue', '#3584e4'], ['Teal', '#2190a4'], ['Green', '#3a944a'], ['Yellow', '#c88800'], ['Orange', '#ed5b00'],
+  ['Red', '#e62d42'], ['Pink', '#d56199'], ['Purple', '#9141ac'], ['Slate', '#6f8396']];
+function applyAccent() {
+  const hex = LS.get('accent', null);
+  const root = document.documentElement.style;
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
+    for (const k of ['--accent', '--accent-fg', '--sel', '--check']) root.removeProperty(k);
+    return;
+  }
+  const n = parseInt(hex.slice(1), 16), rgb = [n >> 16 & 255, n >> 8 & 255, n & 255];
+  const f = c => { c /= 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+  const L = .2126 * f(rgb[0]) + .7152 * f(rgb[1]) + .0722 * f(rgb[2]);
+  root.setProperty('--accent', hex);
+  root.setProperty('--check', hex);
+  // white on the buttons whenever it is readable enough (3:1, bold text and controls), black on light colours
+  root.setProperty('--accent-fg', 1.05 / (L + .05) >= 3 ? '#ffffff' : '#000000');
+  root.setProperty('--sel', `rgba(${rgb.join(',')}, .16)`);
+}
+function setAccent(hex) {
+  if (hex) LS.set('accent', hex.toLowerCase()); else LS.del('accent');
+  applyAccent();
+  drawAccentSwatches();
+}
+function drawAccentSwatches() {
+  const box = document.getElementById('accentSw');
+  if (!box) return;
+  const cur = LS.get('accent', null);
+  box.textContent = '';
+  const mk = (hex, name, cls = '') => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw ' + cls + ((hex || null) === cur ? ' on' : '');
+    b.title = name; b.setAttribute('aria-label', name);
+    b.style.background = hex || '#3584e4';
+    if (!hex) b.textContent = 'A';
+    b.addEventListener('click', () => setAccent(hex));
+    box.append(b);
+  };
+  mk(null, t('Default'), 'default');
+  for (const [name, hex] of ACCENTS) mk(hex, t(name));
+  const inp = document.getElementById('accentIn');
+  if (inp) inp.value = cur || '#3584e4';
 }
 function applyLang() {
   const pref = LS.get('lang', 'system');
@@ -2179,7 +2232,7 @@ function exportArchive() {
   files.push({ name: MANIFEST, text: JSON.stringify({
     app: 'note-app', version: 1, exported: new Date().toISOString(), repository: cfg.repo,
     notes: visible().length, trash: trashed().length,
-    settings: { language: LS.get('lang', 'system') },
+    settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null) },
   }, null, 1) + '\n' });
   deliver(new File([makeZip(files)], `${t('Notes')} ${stamp()}.zip`, { type: 'application/zip' }));
 }
@@ -2280,6 +2333,7 @@ async function importFiles(fileList) {
     }
     const st = archive.info.settings || {};
     if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); }
+    if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null);
     toast(t('Archive restored: {0} notes', n));
   } else toast((n === 1 ? t('Imported 1 note') : t('Imported {0} notes', n)) + (skipped ? ' · ' + skippedTxt : ''));
   renderTags(); renderGrid(); renderNote(); updateNet();
@@ -2411,7 +2465,7 @@ $('#copyTokBtn').addEventListener('click', async () => {
   catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
 });
 $('#settingsBack').addEventListener('click', closeSettings);
-$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); applyLang(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
+$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {
   const repo = $('#repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
   const token = $('#tokenIn').value.trim();
@@ -2487,7 +2541,10 @@ document.addEventListener('keydown', e => {
 });
 
 async function start() {
+  applyAccent();
   applyLang();
+  drawAccentSwatches();
+  $('#accentIn').addEventListener('input', e => setAccent(e.target.value));
   await store.open();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
   if (cfg.repo && cfg.token) {

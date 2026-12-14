@@ -294,6 +294,10 @@ pre code { background: none; padding: 0; }
   position: sticky; bottom: 0; padding: 10px 16px calc(var(--safe-bottom) + 10px);
   background: linear-gradient(transparent, var(--bg) 30%); display: flex; gap: 8px; max-width: 820px; margin: 0 auto;
 }
+.add-bar.top {
+  top: 0; bottom: auto; z-index: 3; padding: 10px 16px 14px;
+  background: linear-gradient(var(--bg) 75%, transparent);
+}
 .add-bar input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; background: var(--card); outline: none; font-size: 16px; }
 .colored .add-bar input { background: var(--n-field); }
 .colored a { color: var(--n-accent); }
@@ -507,6 +511,15 @@ pre code { background: none; padding: 0; }
         <p class="hint" data-t="Colours chosen here are saved among your colours.">Colours chosen here are saved among your colours.</p>
       </div>
       <div class="group">
+        <h3 data-t="Lists">Lists</h3>
+        <label for="newItemsSel" data-t="New items">New items</label>
+        <select id="newItemsSel">
+          <option value="bottom" data-t="At the bottom of the list">At the bottom of the list</option>
+          <option value="top" data-t="At the top of the list">At the top of the list</option>
+        </select>
+        <p class="hint" data-t="Where “Add an item” puts what you type.">Where “Add an item” puts what you type.</p>
+      </div>
+      <div class="group">
         <h3 data-t="GitHub repository">GitHub repository</h3>
         <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
         <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
@@ -625,6 +638,8 @@ const IT = {
   'Language and accent colour are the same on all your devices.': 'Lingua e colore d’accento sono gli stessi su tutti i tuoi dispositivi.',
   'Your colours': 'I tuoi colori', 'Remove this colour': 'Rimuovi questo colore',
   'Colours chosen here are saved among your colours.': 'I colori scelti qui vengono salvati tra i tuoi colori.',
+  'Lists': 'Elenchi', 'New items': 'Nuovi elementi', 'At the bottom of the list': 'In fondo all’elenco', 'At the top of the list': 'In cima all’elenco',
+  'Where “Add an item” puts what you type.': 'Dove «Aggiungi un elemento» mette quello che scrivi.',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -691,7 +706,7 @@ function readSettingsFile() {
 }
 function saveSettingsFile() {
   if (!cfg.repo || !cfg.token) return;
-  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), updated: Date.now() }, null, 1) + '\n';
+  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), newItems: LS.get('newItems', 'bottom'), updated: Date.now() }, null, 1) + '\n';
   let r = notes.get(SETTINGS_PATH);
   if (!r) { r = { path: SETTINGS_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(SETTINGS_PATH, r); }
   else { r.text = text; r.dirty = true; r.deleted = false; r.mtime = Date.now(); }
@@ -708,6 +723,9 @@ function applySettingsFile() {
   }
   const acc = typeof d.accent === 'string' && /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent.toLowerCase() : null;
   if (acc !== LS.get('accent', null)) { setAccent(acc, false); changed = true; }
+  if (['top', 'bottom'].includes(d.newItems) && d.newItems !== LS.get('newItems', 'bottom')) {
+    LS.set('newItems', d.newItems); $('#newItemsSel').value = d.newItems; changed = true;
+  }
   if (Array.isArray(d.accents)) {
     const list = d.accents.filter(isHex).map(h => h.toLowerCase());
     if (JSON.stringify(list) !== JSON.stringify(myAccents())) { LS.set('accents', list); changed = true; }
@@ -1164,7 +1182,7 @@ async function syncOnce() {
   }
 
   // first time with synced settings: this device's choices become everybody's
-  if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null) || myAccents().length)) saveSettingsFile();
+  if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null) || myAccents().length || LS.get('newItems', 'bottom') !== 'bottom')) saveSettingsFile();
 
   // 2. send local changes (creations first, deletions last)
   const out = [...notes.values()].filter(r => r.dirty).sort((a, b) => a.deleted - b.deleted);
@@ -1544,6 +1562,7 @@ function renderNote() {
   $('#favBtn').title = t(fav ? 'Remove from favourites' : 'Add to favourites');
   $('#favBtn').setAttribute('aria-pressed', fav);
   $('.add-bar').classList.toggle('hidden', trash);
+  placeAddBar();
   const bar = $('#noteTags'); bar.textContent = '';
   for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: trash ? null : editTags }, x));
   if (!trash) bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
@@ -1647,12 +1666,27 @@ function reorderItems(orig, order) {
   });
   renderNote();
 }
+const newItemsTop = () => LS.get('newItems', 'bottom') === 'top';
+// the field sits where the new items go: above the note, or at its bottom
+function placeAddBar() {
+  const bar = $('.add-bar'), wrap = $('#viewWrap'), top = newItemsTop();
+  bar.classList.toggle('top', top);
+  if (top && bar.nextElementSibling !== $('#view')) wrap.insertBefore(bar, $('#view'));
+  else if (!top && bar !== wrap.lastElementChild) wrap.append(bar);
+}
 function addItem(text) {
+  const top = newItemsTop();
   editBody(body => {
     const lines = body.replace(/\s+$/, '').split('\n');
     let last = -1;
     lines.forEach((l, i) => { if (TASK_RE.test(l)) last = i; });
-    if (last >= 0) {
+    const first = lines.findIndex(l => TASK_RE.test(l));
+    if (top && first >= 0) {
+      // before the first item, at its level
+      const ind = lines[first].match(/^\s*/)[0];
+      const bullet = lines[first].match(TASK_RE)[2];
+      lines.splice(first, 0, `${ind}${/\d/.test(bullet) ? '- ' : bullet + ' '}[ ] ${text}`);
+    } else if (last >= 0) {
       const ind = lines[last].match(/^\s*/)[0];
       const bullet = lines[last].match(TASK_RE)[2];
       let at = last + 1;
@@ -1666,7 +1700,8 @@ function addItem(text) {
     return lines.join('\n') + '\n';
   });
   renderNote();
-  const nb = $('#noteBody'); nb.scrollTop = nb.scrollHeight;
+  const nb = $('#noteBody');
+  if (top) { const li = $('#view li.task'); if (li) li.scrollIntoView({ block: 'nearest' }); } else nb.scrollTop = nb.scrollHeight;
 }
 $('#addInput').addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.isComposing) return;
@@ -2343,7 +2378,7 @@ function exportArchive() {
   files.push({ name: MANIFEST, text: JSON.stringify({
     app: 'note-app', version: 1, exported: new Date().toISOString(), repository: cfg.repo,
     notes: visible().length, trash: trashed().length,
-    settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents() },
+    settings: { language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), newItems: LS.get('newItems', 'bottom') },
   }, null, 1) + '\n' });
   deliver(new File([makeZip(files)], `${t('Notes')} ${stamp()}.zip`, { type: 'application/zip' }));
 }
@@ -2445,6 +2480,7 @@ async function importFiles(fileList) {
     const st = archive.info.settings || {};
     if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); $('#langSel').value = st.language; }
     if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null, false);
+    if (['top', 'bottom'].includes(st.newItems)) { LS.set('newItems', st.newItems); $('#newItemsSel').value = st.newItems; }
     if (Array.isArray(st.accents)) { LS.set('accents', [...new Set([...myAccents(), ...st.accents.filter(isHex).map(h => h.toLowerCase())])]); drawAccentSwatches(); }
     saveSettingsFile();
     toast(t('Archive restored: {0} notes', n));
@@ -2549,6 +2585,7 @@ function openSettings() {
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');
+  $('#newItemsSel').value = LS.get('newItems', 'bottom');
   showRepoWarn();
   $('#settingsPane').classList.remove('hidden');
 }
@@ -2578,6 +2615,7 @@ $('#copyTokBtn').addEventListener('click', async () => {
   catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
 });
 $('#settingsBack').addEventListener('click', closeSettings);
+$('#newItemsSel').addEventListener('change', e => { LS.set('newItems', e.target.value); saveSettingsFile(); renderNote(); });
 $('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); saveSettingsFile(); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {
   const repo = $('#repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');

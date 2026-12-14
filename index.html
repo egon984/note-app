@@ -128,6 +128,22 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 .page .pt .fav { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -1px; }
 .page .pt .fav svg { width: 13px; height: 13px; fill: #f6c343; stroke: #d89b00; stroke-width: 1.6; }
 .tag .star svg { fill: #f6c343; stroke: #d89b00; }
+.reonly { display: none !important; }
+body.reordering .reonly { display: flex !important; }
+body.reordering #gridPane .nosel { display: none !important; }
+h1.reonly { font-size: 15px !important; font-weight: 600 !important; color: var(--dim); white-space: normal !important; }
+.page .pgrip {
+  position: absolute; top: 4px; right: 4px; width: 38px; height: 38px; border-radius: 10px; display: none;
+  align-items: center; justify-content: center; background: var(--card); color: var(--fg); box-shadow: var(--page-shadow); touch-action: none;
+}
+.page .pgrip svg { width: 20px; height: 20px; fill: currentColor; }
+body.reordering .page .pgrip { display: flex; }
+body.reordering .page .pt { padding-right: 40px; }
+body.reordering .page { animation: wobble .25s ease-in-out infinite alternate; }
+body.reordering .cell:nth-child(2n) .page { animation-delay: -.12s; }
+@keyframes wobble { from { transform: rotate(-.6deg); } to { transform: rotate(.6deg); } }
+.cell.drag-src .page { opacity: .25; animation: none; }
+.page-ghost { position: fixed; z-index: 80; pointer-events: none; margin: 0; transform: scale(1.04) rotate(1deg); box-shadow: var(--shadow) !important; opacity: .95; }
 .selonly { display: none !important; }
 body.selecting .selonly { display: flex !important; }
 body.selecting #gridPane .nosel { display: none !important; }
@@ -366,6 +382,8 @@ pre code { background: none; padding: 0; }
       <button class="icon-btn selonly" id="selClose" data-ta="Exit selection"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       <h1 id="selCount" class="selonly"></h1>
       <button class="pill-btn flat selonly" id="selAll" data-t="Select all">Select all</button>
+      <h1 class="reonly" data-t="Drag the notes to reorder them">Drag the notes to reorder them</h1>
+      <button class="pill-btn reonly" id="reorderDone" data-t="Done">Done</button>
       <button class="icon-btn nosel" id="gridMenuBtn" data-ta="Import and export"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg></button>
     </header>
     <div id="grid"></div>
@@ -539,6 +557,8 @@ const IT = {
   'Favourites': 'Preferiti', 'Add to favourites': 'Aggiungi ai preferiti', 'Remove from favourites': 'Togli dai preferiti',
   'No favourite notes yet. Tap ☆ in a note to add it.': 'Ancora nessuna nota preferita. Tocca ☆ in una nota per aggiungerla.',
   'Separator': 'Separatore', 'Move up': 'Sposta su', 'Move down': 'Sposta giù',
+  'Reorder the notes': 'Riordina le note', 'Alphabetical order': 'Ordine alfabetico', 'Custom order': 'Ordine personalizzato',
+  'Drag the notes to reorder them': 'Trascina le note per riordinarle',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -792,8 +812,89 @@ function persist(r, now = false) {
 }
 function flushPersist() { for (const [p] of persistTimers) { const r = notes.get(p); if (r) persist(r, true); } }
 function removeLocal(path) { notes.delete(path); clearTimeout(persistTimers.get(path)); persistTimers.delete(path); store.del(path).catch(console.error); }
-const visible = () => [...notes.values()].filter(r => !r.deleted && !inTrash(r));
-const trashed = () => [...notes.values()].filter(r => !r.deleted && inTrash(r));
+const isNoteFile = r => /\.md$/i.test(r.path);
+const visible = () => [...notes.values()].filter(r => !r.deleted && isNoteFile(r) && !inTrash(r));
+const trashed = () => [...notes.values()].filter(r => !r.deleted && isNoteFile(r) && inTrash(r));
+
+/* ---------- note order: alphabetical, or a custom order kept in the repository ---------- */
+const ORDER_PATH = '.notes-order.json';
+let orderMemo = { text: undefined, data: null, index: null };
+function parseOrder(text) {
+  try {
+    const d = JSON.parse(text);
+    return { mode: d.mode === 'manual' ? 'manual' : 'alpha', order: Array.isArray(d.order) ? d.order.filter(x => typeof x === 'string') : [] };
+  } catch { return { mode: 'alpha', order: [] }; }
+}
+function orderData() {
+  const r = notes.get(ORDER_PATH);
+  const text = r && !r.deleted ? r.text : null;
+  if (orderMemo.text !== text) {
+    const data = text == null ? { mode: 'alpha', order: [] } : parseOrder(text);
+    orderMemo = { text, data, index: new Map(data.order.map((p, i) => [p, i])) };
+  }
+  return orderMemo.data;
+}
+function saveOrder(d) {
+  const text = JSON.stringify({ mode: d.mode, order: d.order }, null, 1) + '\n';
+  let r = notes.get(ORDER_PATH);
+  if (r && !r.deleted && r.text === text) return;
+  if (!r) { r = { path: ORDER_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(ORDER_PATH, r); }
+  else { r.text = text; r.dirty = true; r.deleted = false; r.mtime = Date.now(); }
+  persist(r, true);
+  scheduleSync(1500);
+}
+// both devices reordered at once: keep this device's order, then add what only the other one knew
+function mergeOrder(mine, theirs) {
+  const a = parseOrder(mine), b = parseOrder(theirs);
+  const seen = new Set(a.order);
+  return JSON.stringify({ mode: a.mode, order: [...a.order, ...b.order.filter(p => !seen.has(p))] }, null, 1) + '\n';
+}
+const alphaCmp = (a, b) => collator.compare(titleOf(a.path), titleOf(b.path)) || collator.compare(a.path, b.path);
+function sortNotes(list) {
+  const d = orderData();
+  if (d.mode !== 'manual') return list.sort(alphaCmp);
+  const idx = orderMemo.index;
+  // notes not placed yet (new ones) come first
+  return list.sort((a, b) => {
+    const ia = idx.get(a.path), ib = idx.get(b.path);
+    if (ia == null && ib == null) return alphaCmp(a, b);
+    if (ia == null) return -1;
+    if (ib == null) return 1;
+    return ia - ib;
+  });
+}
+function orderRename(from, to) {
+  const d = orderData();
+  const i = d.order.indexOf(from);
+  if (i < 0) return;
+  const order = [...d.order]; order[i] = to;
+  saveOrder({ mode: d.mode, order });
+}
+function orderRemove(paths) {
+  const d = orderData();
+  const drop = new Set(paths);
+  if (!d.order.some(p => drop.has(p))) return;
+  saveOrder({ mode: d.mode, order: d.order.filter(p => !drop.has(p)) });
+}
+function setSortMode(mode) {
+  const d = orderData();
+  if (d.mode === mode) return;
+  // switching to custom the first time: start from the order shown now
+  const order = mode === 'manual' && !d.order.length ? visible().sort(alphaCmp).map(r => r.path) : d.order;
+  saveOrder({ mode, order });
+  renderGrid();
+}
+// the shown notes were put in a new order: give them the same places they had in the full list
+function applyCustomOrder(shown) {
+  const d = orderData();
+  const full = sortNotes(visible()).map(r => r.path);
+  const slots = shown.map(p => full.indexOf(p)).filter(i => i >= 0).sort((x, y) => x - y);
+  slots.forEach((slot, i) => { full[slot] = shown[i]; });
+  const keep = d.order.filter(p => p.startsWith(TRASH_DIR) && notes.has(p));
+  if (d.mode !== 'manual') toast(t('Custom order'));
+  saveOrder({ mode: 'manual', order: [...full, ...keep] });
+  renderGrid();
+}
 const pendingCount = () => [...notes.values()].filter(r => r.dirty).length;
 function markDirty(r) {
   r.dirty = true; r.mtime = Date.now();
@@ -841,7 +942,7 @@ async function syncOnce() {
     LS.set('private', !!info.private);
   }
   const tree = await gh.tree(net.branch);
-  const remote = new Map(tree.filter(e => e.type === 'blob' && /\.md$/i.test(e.path)).map(e => [e.path, e.sha]));
+  const remote = new Map(tree.filter(e => e.type === 'blob' && (/\.md$/i.test(e.path) || e.path === ORDER_PATH)).map(e => [e.path, e.sha]));
   let changedView = false;
 
   // 1. bring in what changed on GitHub
@@ -863,6 +964,7 @@ async function syncOnce() {
     if (!r.dirty) { r.text = theirs; r.sha = sha; persist(r, true); changedView = true; noteChangedRemotely(r); continue; }
     if (r.deleted) { r.deleted = false; r.dirty = false; r.text = theirs; r.sha = sha; persist(r, true); changedView = true; continue; }
     if (theirs === r.text) { r.sha = sha; r.dirty = false; persist(r, true); continue; }
+    if (path === ORDER_PATH) { r.text = mergeOrder(r.text, theirs); r.sha = sha; persist(r, true); changedView = true; continue; }
     await resolveConflict(r, theirs, sha);
     changedView = true;
   }
@@ -953,6 +1055,7 @@ function go(view, replace = false) {
 }
 function applyView(view) {
   if (state.selecting && view !== 'grid') setSelecting(false);
+  if (view !== 'grid') document.body.classList.remove('reordering');
   if (view !== 'note' && state.cur) closeNote();
   setView(view);
   renderTags(); renderGrid(); renderNote();
@@ -969,6 +1072,7 @@ window.addEventListener('popstate', () => {
 });
 function selectTag(tag) {
   if (state.selecting) setSelecting(false);
+  document.body.classList.remove('reordering');
   state.tag = tag; LS.set('tag', tag);
   if (state.query) { state.query = ''; $('#search').value = ''; }
   if (wide()) {
@@ -1024,7 +1128,6 @@ function renderTags() {
   }, el('span', { html: icon }), el('span', { class: 'tn' }, name), el('span', { class: 'tc' }, String(count)), el('span', { class: 'phone-only', html: CHEV }));
   list.append(row('', t('All notes'), all.length, ICON_ALL));
   const favRow = row(FAV, t('Favourites'), all.filter(isFav).length, ICON_STAR);
-  favRow.firstChild.classList.add('star');
   list.append(favRow);
   if (tags.length) {
     list.append(el('div', { class: 'tag-sep' }));
@@ -1048,7 +1151,7 @@ function filtered() {
   let list = !q && state.tag === TRASH ? trashed() : visible();
   if (q) list = list.filter(r => fold(titleOf(r.path)).includes(q) || fold(r.text).includes(q) || noteTags(r).some(x => fold(x).includes(q)));
   else if (state.tag !== TRASH) list = list.filter(r => inTag(r, state.tag));
-  return list.sort((a, b) => collator.compare(titleOf(a.path), titleOf(b.path)) || collator.compare(a.path, b.path));
+  return sortNotes(list);
 }
 function summary(body) {
   const tasks = body.split('\n').map(l => l.match(TASK_RE)).filter(Boolean);
@@ -1075,6 +1178,7 @@ function renderGrid() {
     const body = bodyOf(r.text);
     const page = el('button', { class: 'page' + (state.sel.has(r.path) ? ' selected' : ''), 'data-path': r.path, onclick: e => pageClick(e, r.path) },
       el('span', { class: 'tick', html: CHECK_SVG }),
+      el('span', { class: 'pgrip', html: GRIP }),
       el('div', { class: 'pt' }, isFav(r) ? el('span', { class: 'fav', html: ICON_STAR }) : null, titleOf(r.path)),
       el('div', { class: 'mini', html: body.trim() ? renderMarkdown(body, true) : `<p class="ph">${esc(t('Empty note'))}</p>` }),
       el('div', { class: 'pf' }, el('span', {}, [noteTags(r).filter(x => q || x.toLowerCase() !== cur).join(', '), summary(body)].filter(Boolean).join(' · ')),
@@ -1615,6 +1719,7 @@ function tagPicker(selected) {
 const taken = (path, except) => [...notes.values()].some(r => !r.deleted && r !== except && r.path.toLowerCase() === path.toLowerCase());
 // moves a note to a new path: new record + deletion of the old file (both sent at the next sync)
 function moveNote(r, path, text) {
+  orderRename(r.path, path);
   const old = notes.get(path);
   const n = { path, text, sha: old && old !== r ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
   if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
@@ -1713,6 +1818,7 @@ async function purgeNotes(list) {
     text: t('You can still recover it from the history of the repository on GitHub.'),
     buttons: [{ label: t('Cancel'), value: null }, { label: t('Delete forever'), value: 'ok', danger: true }] });
   if (!ok) return false;
+  orderRemove(list.map(r => r.path));
   for (const r of list) {
     if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
   }
@@ -1741,6 +1847,7 @@ $('#purgeBtn').addEventListener('click', async () => { const r = state.cur; if (
 /* ---------- several notes at once ---------- */
 state.sel = new Set(); state.selecting = false; state.order = []; state.anchor = null;
 function setSelecting(on) {
+  if (on) document.body.classList.remove('reordering');
   state.selecting = on;
   if (!on) { state.sel.clear(); state.anchor = null; }
   document.body.classList.toggle('selecting', on);
@@ -1759,9 +1866,11 @@ function toggleSel(path, range = false) {
   $$('#grid .page').forEach(p => p.classList.toggle('selected', state.sel.has(p.dataset.path)));
   if (!state.sel.size) setSelecting(false); else renderSelBar();
 }
-let longPressed = false;
+let longPressed = false, pageDragged = false;
 function pageClick(e, path) {
   if (longPressed) { longPressed = false; e.preventDefault(); return; }
+  if (pageDragged) { pageDragged = false; e.preventDefault(); return; }
+  if (document.body.classList.contains('reordering')) { e.preventDefault(); return; }
   if (state.selecting || e.ctrlKey || e.metaKey || e.shiftKey) { e.preventDefault(); toggleSel(path, e.shiftKey); return; }
   openNote(path);
 }
@@ -1769,7 +1878,7 @@ function addLongPress(page, path) {
   let timer = null, x0 = 0, y0 = 0;
   page.addEventListener('pointerdown', e => {
     longPressed = false; // iOS may not send a click after a long press
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || document.body.classList.contains('reordering')) return;
     x0 = e.clientX; y0 = e.clientY;
     timer = setTimeout(() => { timer = null; longPressed = true; if (navigator.vibrate) navigator.vibrate(10); toggleSel(path); }, 450);
   });
@@ -2065,12 +2174,80 @@ $('#libMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, [
   { label: t('Import notes…'), action: pickImport },
   { label: t('Export all notes (.zip)'), action: () => exportNotes(visible(), { name: t('Notes') }) },
 ]));
+/* ---------- reorder the pages: mouse anywhere on the computer, the grip in "Reorder" mode on the phone ---------- */
+const canReorder = () => state.tag !== TRASH && !state.query.trim() && !state.selecting;
+function setReordering(on) {
+  document.body.classList.toggle('reordering', on);
+  if (on && orderData().mode !== 'manual') setSortMode('manual');
+}
+$('#reorderDone').addEventListener('click', () => setReordering(false));
+let pdrag = null;
+$('#grid').addEventListener('pointerdown', e => {
+  pageDragged = false;
+  const page = e.target.closest('.page');
+  if (!page || !canReorder()) return;
+  const reordering = document.body.classList.contains('reordering');
+  if (e.pointerType === 'mouse') { if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return; }
+  else if (!reordering || !e.target.closest('.pgrip')) return;
+  pdrag = { page, cell: page.parentElement, x0: e.clientX, y0: e.clientY, started: false };
+  if (e.pointerType !== 'mouse') { e.preventDefault(); startPageDrag(e); }
+});
+function startPageDrag(e) {
+  const { page, cell } = pdrag;
+  pdrag.started = true;
+  try { page.setPointerCapture(e.pointerId); } catch {}
+  const r = page.getBoundingClientRect();
+  pdrag.dx = e.clientX - r.left; pdrag.dy = e.clientY - r.top;
+  pdrag.before = [...$$('#grid .page')].map(p => p.dataset.path);
+  const ghost = page.cloneNode(true);
+  ghost.classList.add('page-ghost');
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  for (const k of ['bg', 'fg', 'dim', 'line', 'hover']) { const v = page.style.getPropertyValue('--n-' + k); if (v) ghost.style.setProperty('--n-' + k, v); }
+  document.body.append(ghost);
+  pdrag.ghost = ghost;
+  cell.classList.add('drag-src');
+  document.body.classList.add('dragging-item');
+}
+$('#grid').addEventListener('pointermove', e => {
+  if (!pdrag) return;
+  if (!pdrag.started) { if (Math.hypot(e.clientX - pdrag.x0, e.clientY - pdrag.y0) < 6) return; startPageDrag(e); }
+  const { ghost, cell } = pdrag;
+  ghost.style.left = (e.clientX - pdrag.dx) + 'px';
+  ghost.style.top = (e.clientY - pdrag.dy) + 'px';
+  const grid = $('#grid'), box = grid.getBoundingClientRect();
+  if (e.clientY > box.bottom - 60) grid.scrollTop += 12; else if (e.clientY < box.top + 60) grid.scrollTop -= 12;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const target = under && under.closest('#grid .cell');
+  if (!target || target === cell) return;
+  const tr = target.getBoundingClientRect();
+  const before = e.clientX < tr.left + tr.width / 2;
+  if (before && target.previousElementSibling !== cell) grid.insertBefore(cell, target);
+  else if (!before && target.nextElementSibling !== cell) grid.insertBefore(cell, target.nextElementSibling);
+});
+function endPageDrag() {
+  if (!pdrag) return;
+  const d = pdrag; pdrag = null;
+  if (!d.started) return;
+  d.ghost.remove();
+  d.cell.classList.remove('drag-src');
+  document.body.classList.remove('dragging-item');
+  pageDragged = true;
+  setTimeout(() => { pageDragged = false; }, 400);
+  const after = [...$$('#grid .page')].map(p => p.dataset.path);
+  if (after.some((p, i) => p !== d.before[i])) applyCustomOrder(after);
+}
+$('#grid').addEventListener('pointerup', endPageDrag);
+$('#grid').addEventListener('pointercancel', endPageDrag);
 $('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state.tag === TRASH && !state.query.trim() ? [
   { label: t('Select notes'), action: () => { if (state.order.length) setSelecting(true); } },
   '-',
   { label: t('Empty the trash…'), danger: true, action: () => purgeNotes(trashed()) },
 ] : [
   { label: t('Select notes'), action: () => { if (state.order.length) setSelecting(true); } },
+  ...(state.query.trim() ? [] : [{ label: t('Reorder the notes'), action: () => setReordering(true) }]),
+  '-',
+  { label: t('Alphabetical order') + (orderData().mode === 'alpha' ? '  ✓' : ''), action: () => setSortMode('alpha') },
+  { label: t('Custom order') + (orderData().mode === 'manual' ? '  ✓' : ''), action: () => setSortMode('manual') },
   '-',
   { label: t('Export these notes (.zip)'), action: () => exportNotes(filtered(), { name: t('Notes') + ' - ' + (($('#gridTitle').firstChild || {}).textContent || '') }) },
   { label: t('Import notes…'), action: pickImport },

@@ -13,6 +13,8 @@ Markdown notes with checklists, stored in a private GitHub repository and usable
 
 - **Favourites**: the star in a note (stored as `favorite: true` in its front matter); the Favourites section sits under All notes.
 
+- **Order**: alphabetical or custom (⋮ in the pages view). Drag pages with the mouse, or ⋮ → Reorder the notes on the phone. The custom order is kept in `.notes-order.json` in the notes repository, so it is the same on every device.
+
 Setup: open the page, enter the notes repository (`owner/name`) and a fine-grained token with *Contents: Read and write* on that repository only. The token is kept only on the device.
 
 On the iPhone: Share → *Add to Home Screen* (Safari, or Chrome on iOS 16.4+).

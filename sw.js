@@ -1,6 +1,6 @@
 // Keeps the page itself on the device so it opens without a connection.
 // The notes live in IndexedDB; GitHub API calls are never cached here.
-const CACHE = 'note-app-v14';
+const CACHE = 'note-app-v16';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

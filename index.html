@@ -109,6 +109,14 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 .tag.result .tn small { display: block; color: var(--dim); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
 .tag.result .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 1px solid var(--line); }
 .tag.result svg { width: 16px; height: 16px; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--fg); border-radius: 999px; padding: 4px 12px; font-size: 14px; white-space: nowrap; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.chip.add { color: var(--dim); }
+.chipbox { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.newtag { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
+.newtag input { flex: 1; min-width: 0; }
+.note-tags { display: flex; flex-wrap: wrap; gap: 6px; max-width: 820px; margin: 0 auto; padding: 12px 20px 0; }
+.colored .chip { border-color: var(--line); }
 .tag-sep { height: 1px; background: var(--line); margin: 6px 12px; }
 .empty { color: var(--dim); text-align: center; padding: 48px 24px; }
 
@@ -196,8 +204,8 @@ pre code { background: none; padding: 0; }
   background: linear-gradient(transparent, var(--bg) 30%); display: flex; gap: 8px; max-width: 820px; margin: 0 auto;
 }
 .add-bar input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; background: var(--card); outline: none; font-size: 16px; }
-.colored .add-bar input { background: rgba(255,255,255,.35); }
-@media (prefers-color-scheme: dark) { .colored .add-bar input { background: rgba(0,0,0,.18); } }
+.colored .add-bar input { background: var(--n-field); }
+.colored a { color: var(--n-accent); }
 .add-bar input:focus { border-color: var(--accent); }
 #editor {
   display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: var(--bg); color: var(--fg);
@@ -303,6 +311,7 @@ pre code { background: none; padding: 0; }
     </header>
     <div id="noteBody">
       <div id="viewWrap">
+        <div id="noteTags" class="note-tags"></div>
         <div id="view"></div>
         <div class="add-bar"><input id="addInput" enterkeyhint="enter" autocomplete="off" data-tp="Add an item"></div>
       </div>
@@ -424,6 +433,8 @@ const IT = {
     'Il token e la copia delle note su questo dispositivo verranno cancellati. Le note su GitHub non vengono toccate.',
   '{0} changes have not been sent to GitHub yet and will be lost.': '{0} modifiche non sono ancora state inviate a GitHub e andranno perse.',
   'Disconnect': 'Scollega',
+  'Tags': 'Tag', 'Tags…': 'Tag…', 'Tags of the note': 'Tag della nota', 'New tag': 'Nuovo tag', 'Add': 'Aggiungi',
+  'No tags yet': 'Ancora nessun tag', 'Rename': 'Rinomina', 'Rename…': 'Rinomina…',
   'Red': 'Rosso', 'Orange': 'Arancione', 'Yellow': 'Giallo', 'Green': 'Verde', 'Teal': 'Verde acqua', 'Light blue': 'Azzurro',
   'Blue': 'Blu', 'Purple': 'Viola', 'Pink': 'Rosa', 'Sand': 'Sabbia', 'Grey': 'Grigio',
   'tokstep1': 'Apri <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (token <i>fine-grained</i>).',
@@ -513,11 +524,44 @@ function colorOf(text) {
   const m = fm.match(/^colou?r:\s*["']?(#[0-9a-fA-F]{6})["']?\s*$/m);
   return m ? m[1].toLowerCase() : null;
 }
-function setColor(text, color) {
+// replaces one key (and its indented continuation lines) in the front matter, keeping every other line
+function editFM(text, keyRe, newLines) {
   const s = splitFM(text);
-  let lines = s.fm != null ? s.fm.split(/\r?\n/).filter(l => !/^colou?r\s*:/.test(l) && l.trim() !== '') : [];
-  if (color) lines.unshift(`color: "${color}"`);
-  return lines.length ? '---\n' + lines.join('\n') + '\n---\n' + s.body : s.body;
+  const lines = s.fm != null ? s.fm.split(/\r?\n/) : [];
+  const re = new RegExp('^(?:' + keyRe + ')\\s*:');
+  const kept = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (re.test(lines[i])) { while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1])) i++; continue; }
+    if (lines[i].trim() !== '') kept.push(lines[i]);
+  }
+  const all = [...newLines, ...kept];
+  return all.length ? '---\n' + all.join('\n') + '\n---\n' + s.body : s.body;
+}
+const setColor = (text, color) => editFM(text, 'colou?r', color ? [`color: "${color}"`] : []);
+const cleanTag = s => s.replace(/[,\[\]{}"'#\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+function tagsInFM(text) {
+  const { fm } = splitFM(text);
+  if (fm == null) return [];
+  const lines = fm.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^tags\s*:\s*(.*)$/);
+    if (!m) continue;
+    const v = m[1].trim();
+    let items = [];
+    if (v.startsWith('[')) items = v.replace(/^\[|\]\s*$/g, '').split(',');
+    else if (v) items = v.split(',');
+    else for (i++; i < lines.length && /^\s+-/.test(lines[i]); i++) items.push(lines[i].replace(/^\s+-\s*/, ''));
+    return [...new Set(items.map(x => cleanTag(x.trim().replace(/^["']|["']$/g, '').replace(/^#/, ''))).filter(Boolean))];
+  }
+  return [];
+}
+const setTags = (text, tags) => editFM(text, 'tags', tags.length ? [`tags: [${tags.map(x => '"' + x + '"').join(', ')}]`] : []);
+// a note's tags: the ones in its front matter, plus its folder for notes kept in a folder
+function noteTags(r) {
+  const out = tagsInFM(r.text);
+  const d = dirOf(r.path);
+  if (d && !out.some(x => x.toLowerCase() === d.toLowerCase())) out.unshift(d);
+  return out;
 }
 const PALETTE = [
   ['Red', '#f6aea9'], ['Orange', '#f8c48f'], ['Yellow', '#fff3a3'], ['Green', '#d4f0c0'], ['Teal', '#b2e2d6'], ['Light blue', '#cfe6f2'],
@@ -529,15 +573,18 @@ function lum(rgb) { const f = c => { c /= 255; return c <= .03928 ? c / 12.92 : 
 function paint(elm, hex) {
   if (!hex) {
     elm.classList.remove('colored');
-    for (const k of ['bg', 'fg', 'dim', 'line', 'hover']) elm.style.removeProperty('--n-' + k);
+    for (const k of ['bg', 'fg', 'dim', 'line', 'hover', 'field', 'accent']) elm.style.removeProperty('--n-' + k);
     return;
   }
-  let rgb = hexRgb(hex);
-  if (darkMQ.matches) rgb = rgb.map((v, i) => Math.round(v * .42 + [46, 46, 51][i] * .58)); // deeper version in dark mode
-  const light = lum(rgb) > .3;
+  const rgb = hexRgb(hex);
+  // the exact colour in both themes; black text unless white gives more contrast (WCAG)
+  const L = lum(rgb);
+  const light = (L + .05) / .05 >= 1.05 / (L + .05);
   elm.classList.add('colored');
-  elm.style.setProperty('--n-bg', `rgb(${rgb.join(',')})`);
-  elm.style.setProperty('--n-fg', light ? '#1e1e22' : '#f4f4f6');
+  elm.style.setProperty('--n-bg', hex);
+  elm.style.setProperty('--n-fg', light ? '#000000' : '#ffffff');
+  elm.style.setProperty('--n-field', light ? 'rgba(255,255,255,.45)' : 'rgba(0,0,0,.2)');
+  elm.style.setProperty('--n-accent', light ? '#0b4f9c' : '#cfe3ff');
   elm.style.setProperty('--n-dim', light ? 'rgba(0,0,0,.56)' : 'rgba(255,255,255,.66)');
   elm.style.setProperty('--n-line', light ? 'rgba(0,0,0,.13)' : 'rgba(255,255,255,.17)');
   elm.style.setProperty('--n-hover', light ? 'rgba(0,0,0,.06)' : 'rgba(255,255,255,.08)');
@@ -810,7 +857,12 @@ function selectTag(tag) {
 /* =================== tags =================== */
 function tagsOf(list) {
   const counts = new Map();
-  for (const r of list) { const d = dirOf(r.path); if (d) counts.set(d, (counts.get(d) || 0) + 1); }
+  const names = new Map(); // case-insensitive, first spelling wins
+  for (const r of list) for (const tg of noteTags(r)) {
+    const k = tg.toLowerCase();
+    if (!names.has(k)) names.set(k, tg);
+    counts.set(names.get(k), (counts.get(names.get(k)) || 0) + 1);
+  }
   return [...counts.entries()].sort((a, b) => collator.compare(a[0], b[0]));
 }
 const ICON_ALL = '<svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 21h10a2 2 0 0 0 2-2V7"/></svg>';
@@ -828,7 +880,7 @@ function renderTags() {
     for (const r of res) {
       const body = bodyOf(r.text);
       const first = body.split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.replace(/^[>\s*+-]+|\[[ xX]\]\s*|[*_`]/g, '').trim()).find(Boolean) || '';
-      const sub = [dirOf(r.path), summary(body) || first.slice(0, 80)].filter(Boolean).join(' · ');
+      const sub = [noteTags(r).join(', '), summary(body) || first.slice(0, 80)].filter(Boolean).join(' · ');
       const row = el('button', { class: 'tag result', onclick: () => openNote(r.path) },
         el('span', { class: 'dot' }),
         el('span', { class: 'tn' }, el('b', {}, titleOf(r.path)), sub ? el('small', {}, sub) : null),
@@ -840,7 +892,7 @@ function renderTags() {
     return;
   }
   const tags = tagsOf(all);
-  const untagged = all.filter(r => !dirOf(r.path)).length;
+  const untagged = all.filter(r => !noteTags(r).length).length;
   const sel = !state.query && (wide() || state.view !== 'tags');
   const row = (value, name, count, icon) => el('button', {
     class: 'tag' + (sel && state.tag === value ? ' on' : ''), onclick: () => selectTag(value),
@@ -855,15 +907,15 @@ function renderTags() {
 
 /* =================== pages grid =================== */
 function inTag(r, tag) {
-  const d = dirOf(r.path);
   if (!tag) return true;
-  if (tag === UNTAGGED) return !d;
-  return d === tag || d.startsWith(tag + '/');
+  const tags = noteTags(r);
+  if (tag === UNTAGGED) return !tags.length;
+  return tags.some(x => x.toLowerCase() === tag.toLowerCase());
 }
 function filtered() {
   let list = visible();
   const q = fold(state.query.trim());
-  if (q) list = list.filter(r => fold(r.path).includes(q) || fold(bodyOf(r.text)).includes(q));
+  if (q) list = list.filter(r => fold(titleOf(r.path)).includes(q) || fold(r.text).includes(q) || noteTags(r).some(x => fold(x).includes(q)));
   else list = list.filter(r => inTag(r, state.tag));
   return list.sort((a, b) => collator.compare(titleOf(a.path), titleOf(b.path)) || collator.compare(a.path, b.path));
 }
@@ -885,13 +937,13 @@ function renderGrid() {
     grid.append(el('div', { class: 'empty' }, q ? t('No results') : visible().length ? t('No notes with this tag') : t('No notes yet. Tap + to create one.')));
     return;
   }
-  const showTag = !state.tag || q;
+  const cur = (state.tag || '').toLowerCase();
   for (const r of list) {
     const body = bodyOf(r.text);
     const page = el('button', { class: 'page', 'data-path': r.path, onclick: () => openNote(r.path) },
       el('div', { class: 'pt' }, titleOf(r.path)),
       el('div', { class: 'mini', html: body.trim() ? renderMarkdown(body, true) : `<p class="ph">${esc(t('Empty note'))}</p>` }),
-      el('div', { class: 'pf' }, el('span', {}, [showTag ? dirOf(r.path) : '', summary(body)].filter(Boolean).join(' · ')),
+      el('div', { class: 'pf' }, el('span', {}, [noteTags(r).filter(x => q || x.toLowerCase() !== cur).join(', '), summary(body)].filter(Boolean).join(' · ')),
         r.dirty ? el('span', { class: 'pending', title: t('Saved on this device') }) : null));
     paint(page, colorOf(r.text));
     grid.append(el('div', { class: 'cell' }, page));
@@ -1043,6 +1095,9 @@ function renderNote() {
   $('#editBtn').textContent = editing ? t('Done') : t('Edit');
   $('#editBtn').classList.toggle('flat', !editing);
   const body = bodyOf(r.text);
+  const bar = $('#noteTags'); bar.textContent = '';
+  for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: editTags }, x));
+  bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
   if (editing) { const ed = $('#editor'); if (ed.value !== body) ed.value = body; }
   else $('#view').innerHTML = body.trim() ? renderMarkdown(body) : `<p class="placeholder">${esc(t('Empty note. Tap Edit to write, or add an item below.'))}</p>`;
 }
@@ -1258,46 +1313,60 @@ function ask({ title, text, body, buttons, stack = false }) {
     (first || dlg.querySelector('.btns button')).focus();
   });
 }
-function noteForm(title, dir) {
-  const titleIn = el('input', { value: title, autocomplete: 'off', enterkeyhint: 'done' });
-  const sel = el('select', {});
-  sel.append(el('option', { value: '' }, t('No tag')));
-  const fl = tagsOf(visible()).map(x => x[0]);
-  if (dir && !fl.includes(dir)) fl.push(dir);
-  for (const f of fl) sel.append(el('option', { value: f }, f));
-  sel.append(el('option', { value: '\u0001new' }, t('New tag…')));
-  sel.value = dir || '';
-  const newIn = el('input', { autocomplete: 'off', placeholder: t('Tag name') });
-  const newWrap = el('div', { class: 'hidden' }, el('label', {}, t('Tag name')), newIn);
-  sel.addEventListener('change', () => { newWrap.classList.toggle('hidden', sel.value !== '\u0001new'); if (sel.value === '\u0001new') newIn.focus(); });
-  const body = el('div', {}, el('label', {}, t('Title')), titleIn, el('label', {}, t('Tag')), sel, newWrap);
-  body.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); body.closest('.dialog').querySelector('button.primary').click(); }
-  });
-  return {
-    body,
-    value() {
-      let d = sel.value === '\u0001new' ? newIn.value : sel.value;
-      d = d.split('/').map(cleanName).filter(Boolean).join('/');
-      return { title: cleanName(titleIn.value), dir: d };
-    },
+// several tags: every known tag as a chip to switch on/off, plus a field for a new one
+function tagPicker(selected) {
+  const sel = [...selected];
+  const has = x => sel.some(y => y.toLowerCase() === x.toLowerCase());
+  const known = tagsOf(visible()).map(x => x[0]);
+  for (const x of sel) if (!known.some(y => y.toLowerCase() === x.toLowerCase())) known.push(x);
+  const box = el('div', { class: 'chipbox' });
+  const draw = () => {
+    box.textContent = '';
+    if (!known.length) box.append(el('span', { class: 'hint' }, t('No tags yet')));
+    for (const x of known) box.append(el('button', { type: 'button', class: 'chip' + (has(x) ? ' on' : ''), 'aria-pressed': has(x),
+      onclick: () => { const i = sel.findIndex(y => y.toLowerCase() === x.toLowerCase()); i < 0 ? sel.push(x) : sel.splice(i, 1); draw(); } }, x));
   };
+  const input = el('input', { autocomplete: 'off', enterkeyhint: 'enter', placeholder: t('New tag') });
+  const add = () => {
+    const v = cleanTag(input.value);
+    if (!v) return;
+    const k = known.find(y => y.toLowerCase() === v.toLowerCase()) || v;
+    if (!known.includes(k)) known.push(k);
+    if (!has(k)) sel.push(k);
+    input.value = ''; draw(); input.focus();
+  };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); add(); } });
+  draw();
+  const el_ = el('div', {}, box, el('div', { class: 'newtag' }, input, el('button', { type: 'button', class: 'pill-btn flat', onclick: add }, t('Add'))));
+  return { el: el_, value: () => { if (cleanTag(input.value)) add(); return [...sel]; } };
 }
 const taken = (path, except) => [...notes.values()].some(r => !r.deleted && r !== except && r.path.toLowerCase() === path.toLowerCase());
+// moves a note to a new path: new record + deletion of the old file (both sent at the next sync)
+function moveNote(r, path, text) {
+  const old = notes.get(path);
+  const n = { path, text, sha: old && old !== r ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
+  if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
+  notes.set(path, n); persist(n, true);
+  if (state.cur === r) { state.cur = n; history.replaceState({ view: 'note' }, '', hashFor('note')); }
+  return n;
+}
 async function newNote() {
   if (!cfg.repo || !cfg.token) { openSettings(); return; }
   commitEditor();
-  const form = noteForm('', state.tag && state.tag !== UNTAGGED && !state.query ? state.tag : '');
+  const titleIn = el('input', { autocomplete: 'off', enterkeyhint: 'done' });
+  const picker = tagPicker(state.tag && state.tag !== UNTAGGED && !state.query ? [state.tag] : []);
+  const body = el('div', {}, el('label', {}, t('Title')), titleIn, el('label', {}, t('Tags')), picker.el);
+  titleIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); body.closest('.dialog').querySelector('button.primary').click(); } });
   while (true) {
-    const ok = await ask({ title: t('New note'), body: form.body, buttons: [
+    const ok = await ask({ title: t('New note'), body, buttons: [
       { label: t('Cancel'), value: null }, { label: t('Create'), value: 'ok', primary: true }] });
     if (!ok) return;
-    const { title, dir } = form.value();
+    const title = cleanName(titleIn.value);
     if (!title) { toast(t('The title is empty'), true); continue; }
-    const path = joinPath(dir, title);
+    const path = joinPath('', title);
     if (taken(path)) { toast(t('A note with this name already exists'), true); continue; }
     const old = notes.get(path); // a deleted note waiting to be removed from GitHub
-    const r = { path, text: '', sha: old ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
+    const r = { path, text: setTags('', picker.value()), sha: old ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
     notes.set(path, r); persist(r, true);
     scheduleSync(800);
     renderTags(); renderGrid();
@@ -1309,26 +1378,45 @@ async function newNote() {
 async function renameNote() {
   const r = state.cur; if (!r) return;
   commitEditor();
-  const form = noteForm(titleOf(r.path), dirOf(r.path));
+  const titleIn = el('input', { value: titleOf(r.path), autocomplete: 'off', enterkeyhint: 'done' });
+  const body = el('div', {}, el('label', {}, t('Title')), titleIn);
+  titleIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); body.closest('.dialog').querySelector('button.primary').click(); } });
   while (true) {
-    const ok = await ask({ title: t('Rename or change tag'), body: form.body, buttons: [
+    const ok = await ask({ title: t('Rename'), body, buttons: [
       { label: t('Cancel'), value: null }, { label: t('Save'), value: 'ok', primary: true }] });
     if (!ok) return;
-    const { title, dir } = form.value();
+    const title = cleanName(titleIn.value);
     if (!title) { toast(t('The title is empty'), true); continue; }
-    const path = joinPath(dir, title);
+    const path = joinPath(dirOf(r.path), title);
     if (path === r.path) return;
     if (taken(path, r)) { toast(t('A note with this name already exists'), true); continue; }
-    const old = notes.get(path);
-    const n = { path, text: r.text, sha: old ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
-    if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
-    notes.set(path, n); persist(n, true);
-    state.cur = n;
-    history.replaceState({ view: 'note' }, '', hashFor('note'));
+    moveNote(r, path, r.text);
     renderNote(); renderTags(); renderGrid(); updateStatus();
     scheduleSync(300);
     return;
   }
+}
+async function editTags() {
+  const r = state.cur; if (!r) return;
+  commitEditor();
+  const picker = tagPicker(noteTags(r));
+  const ok = await ask({ title: t('Tags of the note'), body: picker.el, buttons: [
+    { label: t('Cancel'), value: null }, { label: t('Save'), value: 'ok', primary: true }] });
+  if (!ok || state.cur !== r) return;
+  const tags = picker.value();
+  const same = tags.length === noteTags(r).length && tags.every((x, i) => x === noteTags(r)[i]);
+  if (same) return;
+  if (dirOf(r.path)) {
+    // a note kept in a folder: bring it out, its folder becomes an ordinary tag
+    const path = joinPath('', titleOf(r.path));
+    if (taken(path, r)) { toast(t('A note with this name already exists'), true); return; }
+    moveNote(r, path, setTags(r.text, tags));
+  } else {
+    r.text = setTags(r.text, tags);
+    markDirty(r);
+  }
+  renderNote(); renderTags(); renderGrid(); updateStatus();
+  scheduleSync(300);
 }
 async function deleteNote() {
   const r = state.cur; if (!r) return;
@@ -1397,7 +1485,8 @@ $('#moreBtn').addEventListener('click', e => {
     { label: t('Remove checked items'), action: () => setAllTasks('remove') },
     '-',
     { label: t('Colour…'), action: pickColor },
-    { label: t('Rename or change tag…'), action: renameNote },
+    { label: t('Tags…'), action: editTags },
+    { label: t('Rename…'), action: renameNote },
     { label: t('Version history'), action: () => window.open(`https://github.com/${cfg.repo}/commits/${encodeURIComponent(net.branch || 'main')}/${gh.enc(r.path)}`, '_blank', 'noopener') },
     '-',
     { label: t('Delete…'), danger: true, action: deleteNote },

@@ -374,6 +374,23 @@ pre code { background: none; padding: 0; }
 .sw.none::after { content: ""; position: absolute; width: 70%; height: 2px; background: var(--dim); transform: rotate(-45deg); }
 .custom-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .custom-row input[type=color] { width: 52px; height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 2px; background: var(--bg); }
+/* motion: menus pop from their button, dialogs fade and grow; on the phone screens slide like iOS */
+@keyframes menuIn { from { opacity: 0; transform: scale(.92); } }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes dlgIn { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.menu { animation: menuIn .16s cubic-bezier(.2,.8,.2,1); }
+.scrim { animation: fadeIn .18s ease-out; }
+.scrim > .dialog { animation: dlgIn .22s cubic-bezier(.2,.8,.2,1); }
+.scrim.closing { opacity: 0; transition: opacity .14s ease-in; pointer-events: none; }
+.scrim.closing > .menu { transform: scale(.96); transition: transform .14s ease-in; }
+.scrim.closing > .dialog { transform: scale(.97); transition: transform .14s ease-in; }
+#settingsPane.closing-pane { pointer-events: none; }
+.pane.leaving { display: flex !important; position: absolute; inset: 0; pointer-events: none; }
+.pane.over { z-index: 3; box-shadow: 0 0 28px rgba(0,0,0,.22); }
+@media (prefers-reduced-motion: reduce) {
+  .menu, .scrim, .scrim > .dialog { animation: none; }
+  .scrim.closing, .scrim.closing > * { transition: none; }
+}
 .menu { position: fixed; z-index: 60; background: var(--card); color: var(--fg); border-radius: 12px; box-shadow: var(--shadow); min-width: 230px; padding: 6px; border: 1px solid var(--line); }
 .menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 11px 14px; border-radius: 8px; }
 .menu button:hover { background: var(--hover); }
@@ -1241,7 +1258,35 @@ function updateNet() {
 const state = { view: 'tags', tag: LS.get('tag', ''), query: '', cur: null, editing: false };
 const UNTAGGED = '\u0000', TRASH = '\u0002', FAV = '\u0003';
 const wide = () => window.matchMedia('(min-width: 860px)').matches;
-function setView(v) { state.view = v; document.body.dataset.view = v; }
+let motionReady = false; // no slide while the page starts
+const ORDER = { tags: 0, grid: 1, note: 2 }, PANE = { tags: '#sidebar', grid: '#gridPane', note: '#notePane' };
+function setView(v) {
+  const old = state.view;
+  state.view = v; document.body.dataset.view = v;
+  if (old !== v && motionReady && !wide() && !reducedMotion() && PANE[old] && PANE[v]) slideViews(old, v);
+}
+// phone: the new screen comes in from the right over the old one; going back, the old one leaves to the right
+let slideDone = null;
+function slideViews(from, to) {
+  if (slideDone) slideDone();
+  const fwd = ORDER[to] > ORDER[from];
+  const a = $(PANE[from]), b = $(PANE[to]), top = fwd ? b : a, under = fwd ? a : b;
+  a.classList.add('leaving'); top.classList.add('over');
+  const opt = { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  const anims = [
+    top.animate(fwd ? [{ transform: 'translateX(100%)' }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], opt),
+    under.animate(fwd ? [{ transform: 'none', filter: 'brightness(1)' }, { transform: 'translateX(-28%)', filter: 'brightness(.92)' }]
+                      : [{ transform: 'translateX(-28%)', filter: 'brightness(.92)' }, { transform: 'none', filter: 'brightness(1)' }], opt),
+  ];
+  let done = false;
+  slideDone = () => {
+    if (done) return; done = true; slideDone = null;
+    anims.forEach(x => x.cancel());
+    a.classList.remove('leaving'); top.classList.remove('over');
+    if (!state.cur) paint($('#notePane'), null);
+  };
+  anims[0].onfinish = slideDone;
+}
 function hashFor(view) {
   if (view === 'note' && state.cur) return '#n=' + encodeURIComponent(state.cur.path);
   if (view === 'grid') return state.query ? '#q=' + encodeURIComponent(state.query) : '#t=' + encodeURIComponent(state.tag);
@@ -1531,7 +1576,7 @@ function closeNote() {
 function renderNote() {
   const r = state.cur;
   const pane = $('#notePane');
-  if (!r) { paint(pane, null); return; }
+  if (!r) { if (!pane.classList.contains('leaving')) paint(pane, null); return; }
   paint(pane, colorOf(r.text));
   paint($('#toolbar'), colorOf(r.text));
   $('#noteTitle').textContent = titleOf(r.path);
@@ -2071,10 +2116,16 @@ if (window.visualViewport) {
 }
 
 /* ---------- dialogs & menus ---------- */
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function closeScrim(scrim) {
+  if (reducedMotion() || scrim.classList.contains('closing')) { scrim.remove(); return; }
+  scrim.classList.add('closing');
+  setTimeout(() => scrim.remove(), 150);
+}
 function ask({ title, text, body, buttons, stack = false }) {
   return new Promise(resolve => {
     const scrim = el('div', { class: 'scrim' });
-    const close = v => { scrim.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const close = v => { closeScrim(scrim); document.removeEventListener('keydown', onKey); resolve(v); };
     const onKey = e => { if (e.key === 'Escape' && !stack) close(null); };
     const dlg = el('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true' },
       el('h2', {}, title), text ? el('p', {}, text) : null, body || null,
@@ -2373,7 +2424,7 @@ function pickColor(list) {
 function openMenu(anchor, items) {
   const scrim = el('div', { class: 'scrim', style: 'background:transparent' });
   const menu = el('div', { class: 'menu', role: 'menu' });
-  const close = () => scrim.remove();
+  const close = () => closeScrim(scrim);
   for (const it of items) {
     if (it === '-') { menu.append(el('hr')); continue; }
     menu.append(el('button', { class: it.danger ? 'danger' : '', role: 'menuitem', onclick: () => { close(); it.action(); } }, it.label));
@@ -2392,6 +2443,8 @@ function openMenu(anchor, items) {
   if (top + m.height > vh - 8) top = Math.max(8, rc.top - m.height - 4);
   menu.style.left = left + 'px';
   menu.style.top = top + 'px';
+  // grow out of the button
+  menu.style.transformOrigin = `${rc.left + rc.width / 2 - left}px ${top >= rc.bottom ? 0 : m.height}px`;
 }
 $('#moreBtn').addEventListener('click', e => {
   const r = state.cur; if (!r) return;
@@ -2722,9 +2775,19 @@ function openSettings() {
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');
   showRepoWarn();
-  $('#settingsPane').classList.remove('hidden');
+  const sp = $('#settingsPane'), was = sp.classList.contains('hidden');
+  sp.classList.remove('hidden');
+  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 180 : 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
-function closeSettings() { if (cfg.repo && cfg.token) $('#settingsPane').classList.add('hidden'); }
+function hideSettings() {
+  const sp = $('#settingsPane');
+  if (sp.classList.contains('hidden')) return;
+  if (reducedMotion()) { sp.classList.add('hidden'); return; }
+  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 140 : 280, easing: 'cubic-bezier(.4,0,.6,1)' });
+  sp.classList.add('closing-pane');
+  a.onfinish = () => { sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
+}
+function closeSettings() { if (cfg.repo && cfg.token) hideSettings(); }
 function showRepoWarn() {
   const w = $('#repoWarn');
   const pub = cfg.repo && cfg.token && LS.get('private', true) === false;
@@ -2766,7 +2829,7 @@ $('#connectBtn').addEventListener('click', async () => {
     net.branch = info.default_branch || 'main'; net.online = true; net.lastErr = null;
     toast(t('Connected to {0}', repo));
     showRepoWarn();
-    if (info.private) $('#settingsPane').classList.add('hidden');
+    if (info.private) hideSettings();
     renderTags(); renderGrid();
     syncNow();
   } catch (e) { Object.assign(cfg, old); toast(errText(e), true); }
@@ -2814,7 +2877,7 @@ window.matchMedia('(min-width: 860px)').addEventListener('change', () => {
 });
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e' && state.cur) { e.preventDefault(); setEditing(!state.editing); }
-  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || document.querySelector('.scrim');
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') || document.querySelector('.scrim:not(.closing)');
   if (typing || state.view === 'note' || !$('#gridPane').offsetParent) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && state.order.length) {
     e.preventDefault(); state.order.forEach(p => state.sel.add(p)); setSelecting(true);
@@ -2851,6 +2914,7 @@ async function start() {
     if (!wide()) history.pushState({ view: 'grid' }, '', hashFor('grid')), setView('grid');
     openNote(decodeURIComponent(m[1]));
   }
+  setTimeout(() => { motionReady = true; }, 300);
   if (!cfg.repo || !cfg.token) { openSettings(); return; }
   syncNow();
 }

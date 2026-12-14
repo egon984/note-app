@@ -263,6 +263,8 @@ pre code { background: none; padding: 0; }
 .group label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
 .group input, .group select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--bg); outline: none; font-size: 16px; }
 .group input:focus, .group select:focus { border-color: var(--accent); }
+.token-row { display: flex; gap: 8px; align-items: center; }
+.token-row input { flex: 1; min-width: 0; }
 .hint { color: var(--dim); font-size: 13px; margin: 6px 0 0; }
 .help ol { padding-left: 1.3em; margin: 8px 0; }
 .help li { margin: 4px 0; font-size: 14px; }
@@ -351,7 +353,11 @@ pre code { background: none; padding: 0; }
         <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
         <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
         <label for="tokenIn" data-t="Access token">Access token</label>
-        <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+        <div class="token-row">
+          <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+          <button type="button" class="pill-btn flat" id="showTokBtn" data-t="Show">Show</button>
+          <button type="button" class="pill-btn flat" id="copyTokBtn" data-t="Copy">Copy</button>
+        </div>
         <p class="hint" data-t="The token and a copy of the notes are kept only on this device.">The token and a copy of the notes are kept only on this device.</p>
         <div id="repoWarn" class="warn hidden"></div>
         <div class="row-btns">
@@ -435,6 +441,7 @@ const IT = {
   'Disconnect': 'Scollega',
   'Tags': 'Tag', 'Tags…': 'Tag…', 'Tags of the note': 'Tag della nota', 'New tag': 'Nuovo tag', 'Add': 'Aggiungi',
   'No tags yet': 'Ancora nessun tag', 'Rename': 'Rinomina', 'Rename…': 'Rinomina…',
+  'Show': 'Mostra', 'Hide': 'Nascondi', 'Copy': 'Copia', 'Token copied': 'Token copiato',
   'Red': 'Rosso', 'Orange': 'Arancione', 'Yellow': 'Giallo', 'Green': 'Verde', 'Teal': 'Verde acqua', 'Light blue': 'Azzurro',
   'Blue': 'Blu', 'Purple': 'Viola', 'Pink': 'Rosa', 'Sand': 'Sabbia', 'Grey': 'Grigio',
   'tokstep1': 'Apri <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> (token <i>fine-grained</i>).',
@@ -1499,6 +1506,7 @@ $('#noteTitle').addEventListener('click', () => { if (state.cur) renameNote(); }
 function openSettings() {
   $('#repoIn').value = cfg.repo || 'egon984/note';
   $('#tokenIn').value = cfg.token;
+  $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');
   showRepoWarn();
   $('#settingsPane').classList.remove('hidden');
@@ -1517,6 +1525,17 @@ async function resetLocal() {
   await store.set('loaded', false).catch(() => {});
 }
 $('#settingsBtn').addEventListener('click', openSettings);
+$('#showTokBtn').addEventListener('click', () => {
+  const i = $('#tokenIn'); const show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  $('#showTokBtn').textContent = show ? t('Hide') : t('Show');
+});
+$('#copyTokBtn').addEventListener('click', async () => {
+  const v = $('#tokenIn').value.trim();
+  if (!v) return;
+  try { await navigator.clipboard.writeText(v); toast(t('Token copied')); }
+  catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
+});
 $('#settingsBack').addEventListener('click', closeSettings);
 $('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); applyLang(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {

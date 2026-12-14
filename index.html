@@ -370,6 +370,12 @@ pre code { background: none; padding: 0; }
 .menu button:hover { background: var(--hover); }
 .menu button.danger { color: var(--danger); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+@media (min-width: 860px) {
+  /* computer: compact menus, like the sidebar */
+  .menu { min-width: 200px; padding: 5px; border-radius: 10px; }
+  .menu button { font-size: 14px; padding: 7px 12px; border-radius: 6px; }
+  .menu hr { margin: 3px 0; }
+}
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-bottom) + 90px); z-index: 70; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; width: calc(100% - 32px); }
 .toast { background: #303036; color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: var(--shadow); max-width: 480px; text-align: center; }
 .toast.err { background: #c01c28; }

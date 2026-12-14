@@ -188,7 +188,7 @@ body.selecting .page .pt { padding-right: 26px; }
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px;
   padding: 14px 14px calc(var(--safe-bottom) + 100px);
 }
-@media (min-width: 860px) { #grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px; padding: 22px 26px 100px; } }
+@media (min-width: 860px) { #grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; padding: 20px 24px 100px; } }
 #grid > .empty { grid-column: 1 / -1; }
 .cell { min-width: 0; }
 .page {
@@ -208,7 +208,7 @@ body.selecting .page .pt { padding-right: 26px; }
   flex: 1; min-height: 0; overflow: hidden; font-size: 10.5px; line-height: 1.42; pointer-events: none; overflow-wrap: anywhere;
   -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent);
 }
-@media (min-width: 860px) { .mini { font-size: 11.5px; } }
+@media (min-width: 860px) { .mini { font-size: 10.5px; } .page .pt { font-size: 13px; } }
 .mini > :first-child { margin-top: 0; }
 .mini h1, .mini h2, .mini h3, .mini h4 { font-size: 1.2em; line-height: 1.25; margin: .5em 0 .2em; }
 .mini h1 { font-size: 1.35em; }
@@ -289,12 +289,31 @@ pre code { background: none; padding: 0; }
 .colored .add-bar input { background: var(--n-field); }
 .colored a { color: var(--n-accent); }
 .add-bar input:focus { border-color: var(--accent); }
-#editor {
-  display: block; width: 100%; height: 100%; border: 0; outline: none; resize: none; background: var(--bg); color: var(--fg);
-  padding: 16px 20px 120px; font-size: 16px; line-height: 1.55; tab-size: 4;
-  font-family: ui-monospace, "SF Mono", "Source Code Pro", Menlo, monospace;
+/* the editor: a transparent textarea over a coloured copy of the same text, laid out identically */
+#edWrap { position: relative; width: 100%; height: 100%; background: var(--bg); }
+.edtext {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; box-sizing: border-box;
+  padding: 16px 20px 120px; font-size: 16px; line-height: 1.55; tab-size: 4; letter-spacing: normal; word-spacing: normal;
+  font-family: ui-monospace, "SF Mono", "Source Code Pro", Menlo, monospace; font-weight: 400; font-style: normal;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; overflow-y: auto; scrollbar-gutter: stable;
 }
-@media (min-width: 860px) { #editor { padding-left: max(20px, calc(50% - 410px)); padding-right: max(20px, calc(50% - 410px)); } }
+@media (min-width: 860px) { .edtext { padding-left: max(20px, calc(50% - 410px)); padding-right: max(20px, calc(50% - 410px)); } }
+#edHl { color: var(--fg); pointer-events: none; overflow: hidden; }
+#editor { z-index: 1; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--fg); outline: none; resize: none; }
+#editor::selection { background: rgba(53,132,228,.28); }
+.colored #edWrap { --accent: var(--n-accent); }
+#edHl .h-mark, #edHl .h-hr { color: var(--dim); }
+#edHl .h-head { font-weight: 700; }
+#edHl .h-head .h-mark, #edHl .h-bullet, #edHl .h-box { color: var(--accent); font-weight: 700; }
+#edHl .h-done { color: var(--dim); text-decoration: line-through; }
+#edHl .h-code { color: #a1286a; }
+#edHl .h-link { color: var(--accent); text-decoration: underline; }
+#edHl .h-quote { color: var(--dim); font-style: italic; }
+#edHl .h-strike { text-decoration: line-through; }
+#edHl b { font-weight: 700; }
+#edHl i { font-style: italic; }
+@media (prefers-color-scheme: dark) { #edHl .h-code { color: #f48fc4; } }
+.colored #edHl .h-code { color: inherit; opacity: .8; }
 #toolbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 2px; overflow-x: auto;
   padding: 4px 6px calc(var(--safe-bottom) + 4px); background: var(--card); color: var(--fg); border-top: 1px solid var(--line);
@@ -413,7 +432,10 @@ pre code { background: none; padding: 0; }
         <div id="view"></div>
         <div class="add-bar"><input id="addInput" enterkeyhint="enter" autocomplete="off" data-tp="Add an item"></div>
       </div>
-      <textarea id="editor" class="hidden" spellcheck="true" autocapitalize="sentences"></textarea>
+      <div id="edWrap" class="hidden">
+        <pre id="edHl" class="edtext" aria-hidden="true"></pre>
+        <textarea id="editor" class="edtext" spellcheck="true" autocapitalize="sentences"></textarea>
+      </div>
     </div>
   </section>
 </div>
@@ -1005,7 +1027,7 @@ async function syncOnce() {
 }
 function noteChangedRemotely(r) {
   if (state.cur !== r) return;
-  if (state.editing) { const ed = $('#editor'); const pos = ed.selectionStart; ed.value = bodyOf(r.text); ed.setSelectionRange(pos, pos); }
+  if (state.editing) { const ed = $('#editor'); const pos = ed.selectionStart; ed.value = bodyOf(r.text); ed.setSelectionRange(pos, pos); paintEditor(); }
   renderNote();
   toast(t('The note was updated from another device'));
 }
@@ -1031,7 +1053,7 @@ async function resolveConflict(r, theirs, sha) {
     toast(t('Saved your version as “{0}”', titleOf(copy)));
   }
   r.text = theirs; r.sha = sha; r.dirty = false; persist(r, true);
-  if (state.cur === r) { if (state.editing) $('#editor').value = bodyOf(r.text); renderNote(); }
+  if (state.cur === r) { if (state.editing) { $('#editor').value = bodyOf(r.text); paintEditor(); } renderNote(); }
 }
 function updateNet() {
   const n = pendingCount();
@@ -1340,7 +1362,7 @@ function renderNote() {
   $('#noteTitle').textContent = titleOf(r.path);
   const editing = state.editing;
   $('#viewWrap').classList.toggle('hidden', editing);
-  $('#editor').classList.toggle('hidden', !editing);
+  $('#edWrap').classList.toggle('hidden', !editing);
   $('#toolbar').classList.toggle('hidden', !editing);
   const eb = $('#editBtn');
   eb.innerHTML = (editing ? '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>')
@@ -1361,7 +1383,7 @@ function renderNote() {
   const bar = $('#noteTags'); bar.textContent = '';
   for (const x of noteTags(r)) bar.append(el('button', { class: 'chip', onclick: trash ? null : editTags }, x));
   if (!trash) bar.append(el('button', { class: 'chip add', onclick: editTags }, noteTags(r).length ? '+' : '+ ' + t('Tags')));
-  if (editing) { const ed = $('#editor'); if (ed.value !== body) ed.value = body; }
+  if (editing) { const ed = $('#editor'); if (ed.value !== body) ed.value = body; paintEditor(); }
   else $('#view').innerHTML = body.trim() ? renderMarkdown(body) : `<p class="placeholder">${esc(t('Empty note. Tap Edit to write, or add an item below.'))}</p>`;
 }
 function goBack() {
@@ -1493,6 +1515,43 @@ $('#addInput').addEventListener('keydown', e => {
 
 /* ---------- edit mode ---------- */
 const ed = $('#editor');
+/* ---------- coloured Markdown under the editor ---------- */
+function hlInline(src) {
+  const codes = [];
+  let x = src.replace(/`[^`\n]*`/g, m => { codes.push(m); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  x = esc(x);
+  x = x.replace(/(\[[^\]\n]*\]\([^)\s]*\))/g, '<span class="h-link">$1</span>');
+  x = x.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, '$1<span class="h-link">$2</span>');
+  x = x.replace(/(\*\*|__)([^*_\n]+?)\1/g, '<span class="h-mark">$1</span><b>$2</b><span class="h-mark">$1</span>');
+  x = x.replace(/(^|[^*\w])(\*|_)(?=[^\s*_])([^*_\n]+?)\2(?!\w)/g, '$1<span class="h-mark">$2</span><i>$3</i><span class="h-mark">$2</span>');
+  x = x.replace(/~~([^~\n]+)~~/g, '<span class="h-mark">~~</span><span class="h-strike">$1</span><span class="h-mark">~~</span>');
+  return x.replace(/\u0000(\d+)\u0000/g, (_, i) => '<span class="h-code">' + esc(codes[+i]) + '</span>');
+}
+function hlMarkdown(text) {
+  let inCode = false;
+  return text.split('\n').map(line => {
+    if (/^\s*```/.test(line)) { inCode = !inCode; return '<span class="h-code">' + esc(line) + '</span>'; }
+    if (inCode) return '<span class="h-code">' + esc(line) + '</span>';
+    let m;
+    if ((m = line.match(/^(\s{0,3}#{1,6})(\s.*)?$/))) return `<span class="h-head"><span class="h-mark">${esc(m[1])}</span>${hlInline(m[2] || '')}</span>`;
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) return '<span class="h-hr">' + esc(line) + '</span>';
+    if ((m = line.match(/^(\s*>+)(.*)$/))) return `<span class="h-mark">${esc(m[1])}</span><span class="h-quote">${hlInline(m[2])}</span>`;
+    if ((m = line.match(/^(\s*)([-*+]|\d+[.)])(\s+)\[( |x|X)\](.*)$/))) {
+      const rest = hlInline(m[5]);
+      return `${m[1]}<span class="h-bullet">${esc(m[2])}</span>${m[3]}<span class="h-box">[${m[4]}]</span>${m[4] === ' ' ? rest : '<span class="h-done">' + rest + '</span>'}`;
+    }
+    if ((m = line.match(/^(\s*)([-*+]|\d+[.)])(\s+)(.*)$/))) return `${m[1]}<span class="h-bullet">${esc(m[2])}</span>${m[3]}${hlInline(m[4])}`;
+    return hlInline(line);
+  }).join('\n');
+}
+let hlFrame = 0;
+function paintEditor() {
+  cancelAnimationFrame(hlFrame);
+  const hl = $('#edHl');
+  hl.innerHTML = hlMarkdown(ed.value) + '\n'; // the extra line keeps the heights equal after a final newline
+  hl.scrollTop = ed.scrollTop;
+}
+ed.addEventListener('scroll', () => { $('#edHl').scrollTop = ed.scrollTop; });
 function setEditing(on) {
   if (!state.cur || (on && inTrash(state.cur))) return;
   if (!on) commitEditor();
@@ -1503,6 +1562,7 @@ function setEditing(on) {
 }
 $('#editBtn').addEventListener('click', () => setEditing(!state.editing));
 ed.addEventListener('input', () => {
+  paintEditor();
   const r = state.cur; if (!r) return;
   r.text = withBody(r.text, ed.value);
   markDirty(r);

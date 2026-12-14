@@ -474,6 +474,7 @@ pre code { background: none; padding: 0; }
       </div>
       <div class="group">
         <h3 data-t="Appearance">Appearance</h3>
+        <p class="hint" data-t="Language and accent colour are the same on all your devices.">Language and accent colour are the same on all your devices.</p>
         <label data-t="Accent colour">Accent colour</label>
         <div class="swatches" id="accentSw"></div>
         <div class="custom-row"><input type="color" id="accentIn"><span data-t="Custom colour">Custom colour</span></div>
@@ -594,6 +595,7 @@ const IT = {
   'It contains {0}.': 'Contiene {0}.', 'Exported on {0}.': 'Esportato il {0}.', '{0} notes': '{0} note', '{0} in the trash': '{0} nel cestino',
   'the custom order': 'l’ordine personalizzato', 'the settings': 'le impostazioni', 'Archive restored: {0} notes': 'Archivio ripristinato: {0} note',
   'Appearance': 'Aspetto', 'Accent colour': 'Colore d’accento', 'Default': 'Predefinito', 'Slate': 'Ardesia',
+  'Language and accent colour are the same on all your devices.': 'Lingua e colore d’accento sono gli stessi su tutti i tuoi dispositivi.',
   'Trash': 'Cestino', 'The trash is empty': 'Il cestino è vuoto', 'Move to trash': 'Cestina', 'Move to the trash': 'Sposta nel cestino',
   'Moved to the trash': 'Spostata nel cestino', '{0} notes moved to the trash': '{0} note spostate nel cestino',
   'Restore': 'Ripristina', 'Restored': 'Ripristinata', '{0} notes restored': '{0} note ripristinate',
@@ -645,10 +647,39 @@ function applyAccent() {
   root.setProperty('--accent-fg', 1.05 / (L + .05) >= 3 ? '#ffffff' : '#000000');
   root.setProperty('--sel', `rgba(${rgb.join(',')}, .16)`);
 }
-function setAccent(hex) {
+function setAccent(hex, save = true) {
   if (hex) LS.set('accent', hex.toLowerCase()); else LS.del('accent');
   applyAccent();
   drawAccentSwatches();
+  if (save) saveSettingsFile();
+}
+/* ---------- language and accent travel with the notes: .note-app-settings.json ---------- */
+const SETTINGS_PATH = '.note-app-settings.json';
+function readSettingsFile() {
+  const r = notes.get(SETTINGS_PATH);
+  if (!r || r.deleted) return null;
+  try { return JSON.parse(r.text); } catch { return null; }
+}
+function saveSettingsFile() {
+  if (!cfg.repo || !cfg.token) return;
+  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), updated: Date.now() }, null, 1) + '\n';
+  let r = notes.get(SETTINGS_PATH);
+  if (!r) { r = { path: SETTINGS_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(SETTINGS_PATH, r); }
+  else { r.text = text; r.dirty = true; r.deleted = false; r.mtime = Date.now(); }
+  persist(r, true);
+  scheduleSync(1500);
+}
+// the synced file wins over what this device remembered
+function applySettingsFile() {
+  const d = readSettingsFile();
+  if (!d) return;
+  let changed = false;
+  if (['system', 'en', 'it'].includes(d.language) && d.language !== LS.get('lang', 'system')) {
+    LS.set('lang', d.language); applyLang(); $('#langSel').value = d.language; changed = true;
+  }
+  const acc = typeof d.accent === 'string' && /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent.toLowerCase() : null;
+  if (acc !== LS.get('accent', null)) { setAccent(acc, false); changed = true; }
+  if (changed) { drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); }
 }
 function drawAccentSwatches() {
   const box = document.getElementById('accentSw');
@@ -1020,7 +1051,7 @@ async function syncOnce() {
     LS.set('private', !!info.private);
   }
   const tree = await gh.tree(net.branch);
-  const remote = new Map(tree.filter(e => e.type === 'blob' && (/\.md$/i.test(e.path) || e.path === ORDER_PATH)).map(e => [e.path, e.sha]));
+  const remote = new Map(tree.filter(e => e.type === 'blob' && (/\.md$/i.test(e.path) || e.path === ORDER_PATH || e.path === SETTINGS_PATH)).map(e => [e.path, e.sha]));
   let changedView = false;
 
   // 1. bring in what changed on GitHub
@@ -1037,9 +1068,24 @@ async function syncOnce() {
     let r = notes.get(path);
     if (!r) {
       notes.set(path, r = { path, text: theirs, sha, dirty: false, deleted: false, mtime: 0 });
-      persist(r, true); changedView = true; continue;
+      persist(r, true); changedView = true;
+      if (path === SETTINGS_PATH) applySettingsFile();
+      continue;
     }
-    if (!r.dirty) { r.text = theirs; r.sha = sha; persist(r, true); changedView = true; noteChangedRemotely(r); continue; }
+    if (!r.dirty) {
+      r.text = theirs; r.sha = sha; persist(r, true); changedView = true;
+      if (path === SETTINGS_PATH) applySettingsFile(); else noteChangedRemotely(r);
+      continue;
+    }
+    if (path === SETTINGS_PATH) {
+      // changed on two devices: the most recent change wins
+      let mine = {}, other = {};
+      try { mine = JSON.parse(r.text); } catch {}
+      try { other = JSON.parse(theirs); } catch {}
+      if ((other.updated || 0) > (mine.updated || 0)) { r.text = theirs; r.dirty = false; }
+      r.sha = sha; persist(r, true); applySettingsFile();
+      continue;
+    }
     if (r.deleted) { r.deleted = false; r.dirty = false; r.text = theirs; r.sha = sha; persist(r, true); changedView = true; continue; }
     if (theirs === r.text) { r.sha = sha; r.dirty = false; persist(r, true); continue; }
     if (path === ORDER_PATH) { r.text = mergeOrder(r.text, theirs); r.sha = sha; persist(r, true); changedView = true; continue; }
@@ -1054,6 +1100,9 @@ async function syncOnce() {
       removeLocal(r.path); changedView = true;
     } else r.sha = null;                         // deleted elsewhere but edited here: send it again
   }
+
+  // first time with synced settings: this device's choices become everybody's
+  if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null))) saveSettingsFile();
 
   // 2. send local changes (creations first, deletions last)
   const out = [...notes.values()].filter(r => r.dirty).sort((a, b) => a.deleted - b.deleted);
@@ -2332,8 +2381,9 @@ async function importFiles(fileList) {
       saveOrder({ mode: a.mode, order: [...from, ...cur.order.filter(p => !seen.has(p))] });
     }
     const st = archive.info.settings || {};
-    if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); }
-    if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null);
+    if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); $('#langSel').value = st.language; }
+    if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null, false);
+    saveSettingsFile();
     toast(t('Archive restored: {0} notes', n));
   } else toast((n === 1 ? t('Imported 1 note') : t('Imported {0} notes', n)) + (skipped ? ' · ' + skippedTxt : ''));
   renderTags(); renderGrid(); renderNote(); updateNet();
@@ -2465,7 +2515,7 @@ $('#copyTokBtn').addEventListener('click', async () => {
   catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
 });
 $('#settingsBack').addEventListener('click', closeSettings);
-$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
+$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); saveSettingsFile(); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {
   const repo = $('#repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
   const token = $('#tokenIn').value.trim();
@@ -2552,6 +2602,7 @@ async function start() {
     if (owner && owner !== cfg.repo) await resetLocal();
     await store.set('repo', cfg.repo).catch(() => {});
     for (const r of (await store.all().catch(() => null)) || []) notes.set(r.path, r);
+    applySettingsFile();
     net.loaded = !!(await store.get('loaded').catch(() => false));
   }
   // where to start: phone → tags, computer → pages; a link to a note opens it

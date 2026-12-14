@@ -728,7 +728,9 @@ async function syncNow() {
   } finally {
     net.running = false;
     updateNet(); updateStatus();
-    scheduleSync(net.online ? (pendingCount() ? 5000 : 60000) : 20000);
+    // asked again while this run was failing (e.g. the connection came back): try again right away
+    const retrySoon = net.again; net.again = false;
+    scheduleSync(retrySoon ? 1000 : net.online ? (pendingCount() ? 5000 : 60000) : 20000);
   }
 }
 async function pool(items, n, fn) {

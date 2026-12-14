@@ -179,6 +179,15 @@ body.selecting .page .pt { padding-right: 26px; }
 .trash-banner span { flex: 1; min-width: 160px; }
 .trash-banner.hidden { display: none; }
 .danger-txt { color: var(--danger) !important; }
+@media (min-width: 860px) {
+  /* computer: a more compact sidebar */
+  #sidebar .tag { font-size: 14px; min-height: 40px; padding: 8px 12px; gap: 10px; }
+  #sidebar .tag .tc { font-size: 12.5px; }
+  #sidebar .tag svg { width: 18px; height: 18px; }
+  #sidebar .tag.result .tn small { font-size: 12px; }
+  #sidebar .search-wrap input { font-size: 14px; padding-top: 7px; padding-bottom: 7px; }
+  #sidebar header.bar h1 { font-size: 16px; }
+}
 .tag-sep { height: 1px; background: var(--line); margin: 6px 12px; }
 .empty { color: var(--dim); text-align: center; padding: 48px 24px; }
 

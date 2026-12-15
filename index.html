@@ -3101,17 +3101,21 @@ function openSettings() {
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');
   showRepoWarn();
-  const sp = $('#settingsPane'), was = sp.classList.contains('hidden');
+  const sp = $('#settingsPane');
+  if (hideAnim) { const a = hideAnim; hideAnim = null; a.cancel(); sp.classList.remove('closing-pane'); }
+  const was = sp.classList.contains('hidden');
   sp.classList.remove('hidden');
   if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 250 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' });
 }
+let hideAnim = null; // settings still closing: opening them again must win
 function hideSettings() {
   const sp = $('#settingsPane');
   if (sp.classList.contains('hidden')) return;
   if (reducedMotion()) { sp.classList.add('hidden'); return; }
   const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 190 : 380, easing: 'cubic-bezier(.4,0,.6,1)' });
   sp.classList.add('closing-pane');
-  a.onfinish = () => { sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
+  hideAnim = a;
+  a.onfinish = () => { if (hideAnim !== a) return; hideAnim = null; sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
 }
 function closeSettings() { if (ready()) hideSettings(); }
 function showModeUI() {

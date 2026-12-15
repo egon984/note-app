@@ -100,8 +100,8 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 }
 .tag:hover { background: var(--hover); }
 @media (min-width: 860px) {
-  .tag, .icon-btn, .menu button, .row-btns button, .pill-btn { transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
-  .page { transition: transform .18s cubic-bezier(.32,.45,.25,1), box-shadow .18s ease !important; }
+  .tag, .icon-btn, .menu button, .row-btns button, .pill-btn { transition: background-color .2s ease, color .2s ease, box-shadow .2s ease; }
+  .page { transition: transform .24s cubic-bezier(.32,.45,.25,1), box-shadow .24s ease !important; }
 }
 .tag.on { background: var(--sel); }
 .tag.on .tn { color: var(--accent); font-weight: 650; }
@@ -382,12 +382,13 @@ pre code { background: none; padding: 0; }
 @keyframes menuIn { from { opacity: 0; transform: scale(.92); } }
 @keyframes fadeIn { from { opacity: 0; } }
 @keyframes dlgIn { from { opacity: 0; transform: translateY(8px) scale(.96); } }
-.menu { animation: menuIn .16s cubic-bezier(.32,.45,.25,1); }
-.scrim { animation: fadeIn .18s ease-out; }
-.scrim > .dialog { animation: dlgIn .22s cubic-bezier(.32,.45,.25,1); }
+.menu { animation: menuIn .22s cubic-bezier(.32,.45,.25,1); }
+.scrim { animation: fadeIn .24s ease-out; }
+.scrim > .dialog { animation: dlgIn .3s cubic-bezier(.32,.45,.25,1); }
 .scrim.closing { opacity: 0; transition: opacity .14s ease-in; pointer-events: none; }
 .scrim.closing > .menu { transform: scale(.96); transition: transform .14s ease-in; }
 .scrim.closing > .dialog { transform: scale(.97); transition: transform .14s ease-in; }
+@media (min-width: 860px) { .scrim.closing, .scrim.closing > .menu, .scrim.closing > .dialog { transition-duration: .2s; } }
 #settingsPane.closing-pane { pointer-events: none; }
 .pane.leaving { display: flex !important; position: absolute; inset: 0; pointer-events: none; }
 .pane.over { z-index: 3; box-shadow: 0 0 28px rgba(0,0,0,.22); }
@@ -1575,15 +1576,15 @@ function setView(v) {
 const DESK_EASE = 'cubic-bezier(.32,.45,.25,1)';
 function deskViews(from, to) {
   if ((from === 'note') === (to === 'note')) return; // tags ↔ pages: same pane on the computer
-  if (to === 'note') $('#notePane').animate([{ opacity: 0, transform: 'translateY(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: DESK_EASE });
-  else requestAnimationFrame(() => popPages(200)); // after the grid is drawn again
+  if (to === 'note') $('#notePane').animate([{ opacity: 0, transform: 'translateY(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: DESK_EASE });
+  else requestAnimationFrame(() => popPages(280)); // after the grid is drawn again
 }
 // the pages of the grid appear one after the other (only the first rows, so it stays quick)
-function popPages(dur = 240) {
+function popPages(dur = 330) {
   if (!wide() || !motionReady || reducedMotion()) return;
   $('#gridPane').animate([{ opacity: .4 }, { opacity: 1 }], { duration: dur * .7, easing: 'ease-out' });
   [...$('#grid').children].slice(0, 16).forEach((c, i) =>
-    c.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: i * 18, easing: DESK_EASE, fill: 'backwards' }));
+    c.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: i * 24, easing: DESK_EASE, fill: 'backwards' }));
 }
 // phone: the new screen comes in from the right over the old one; going back, the old one leaves to the right
 let slideDone = null;
@@ -2442,7 +2443,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 function closeScrim(scrim) {
   if (reducedMotion() || scrim.classList.contains('closing')) { scrim.remove(); return; }
   scrim.classList.add('closing');
-  setTimeout(() => scrim.remove(), 150);
+  setTimeout(() => scrim.remove(), wide() ? 210 : 150);
 }
 function ask({ title, text, body, buttons, stack = false }) {
   return new Promise(resolve => {
@@ -3102,13 +3103,13 @@ function openSettings() {
   showRepoWarn();
   const sp = $('#settingsPane'), was = sp.classList.contains('hidden');
   sp.classList.remove('hidden');
-  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 180 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' });
+  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 250 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' });
 }
 function hideSettings() {
   const sp = $('#settingsPane');
   if (sp.classList.contains('hidden')) return;
   if (reducedMotion()) { sp.classList.add('hidden'); return; }
-  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 140 : 380, easing: 'cubic-bezier(.4,0,.6,1)' });
+  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 190 : 380, easing: 'cubic-bezier(.4,0,.6,1)' });
   sp.classList.add('closing-pane');
   a.onfinish = () => { sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
 }

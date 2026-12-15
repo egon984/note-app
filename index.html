@@ -388,9 +388,9 @@ pre code { background: none; padding: 0; }
 .pane.leaving { display: flex !important; position: absolute; inset: 0; pointer-events: none; }
 .pane.over { z-index: 3; box-shadow: 0 0 28px rgba(0,0,0,.22); }
 @media (max-width: 859px) { /* phone: a little slower */
-  .menu { animation-duration: .27s; }
-  .scrim { animation-duration: .3s; }
-  .scrim > .dialog { animation-duration: .36s; }
+  .menu { animation-duration: .24s; }
+  .scrim { animation-duration: .27s; }
+  .scrim > .dialog { animation-duration: .32s; }
 }
 @media (prefers-reduced-motion: reduce) {
   .menu, .scrim, .scrim > .dialog { animation: none; }
@@ -1533,7 +1533,7 @@ function slideViews(from, to) {
   const fwd = ORDER[to] > ORDER[from];
   const a = $(PANE[from]), b = $(PANE[to]), top = fwd ? b : a, under = fwd ? a : b;
   a.classList.add('leaving'); top.classList.add('over');
-  const opt = { duration: 540, easing: 'cubic-bezier(.32,.45,.25,1)' };
+  const opt = { duration: 470, easing: 'cubic-bezier(.32,.45,.25,1)' };
   const anims = [
     top.animate(fwd ? [{ transform: 'translateX(100%)' }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], opt),
     under.animate(fwd ? [{ transform: 'none', filter: 'brightness(1)' }, { transform: 'translateX(-28%)', filter: 'brightness(.92)' }]
@@ -3040,13 +3040,13 @@ function openSettings() {
   showRepoWarn();
   const sp = $('#settingsPane'), was = sp.classList.contains('hidden');
   sp.classList.remove('hidden');
-  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 180 : 540, easing: 'cubic-bezier(.32,.45,.25,1)' });
+  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 180 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' });
 }
 function hideSettings() {
   const sp = $('#settingsPane');
   if (sp.classList.contains('hidden')) return;
   if (reducedMotion()) { sp.classList.add('hidden'); return; }
-  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 140 : 440, easing: 'cubic-bezier(.4,0,.6,1)' });
+  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 140 : 380, easing: 'cubic-bezier(.4,0,.6,1)' });
   sp.classList.add('closing-pane');
   a.onfinish = () => { sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };
 }

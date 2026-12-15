@@ -196,12 +196,12 @@ body.selecting .page .pt { padding-right: 26px; }
 .empty { color: var(--dim); text-align: center; padding: 48px 24px; }
 
 /* ---------- pages grid ---------- */
-#grid {
+#grid, .grid-ghost {
   flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; align-content: start;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px;
   padding: 14px 14px calc(var(--safe-bottom) + 100px);
 }
-@media (min-width: 860px) { #grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px; padding: 22px 26px 100px; } }
+@media (min-width: 860px) { #grid, .grid-ghost { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px; padding: 22px 26px 100px; } }
 #grid > .empty { grid-column: 1 / -1; }
 .cell { min-width: 0; }
 .page {
@@ -392,6 +392,11 @@ pre code { background: none; padding: 0; }
 #settingsPane.closing-pane { pointer-events: none; }
 .pane.leaving { display: flex !important; position: absolute; inset: 0; pointer-events: none; }
 .pane.over { z-index: 3; box-shadow: 0 0 28px rgba(0,0,0,.22); }
+@media (min-width: 860px) {
+  /* computer: the panes slide beside the sidebar, which stays on top */
+  .pane.leaving { left: var(--side); }
+  #sidebar { position: relative; z-index: 4; }
+}
 @media (max-width: 859px) { /* phone: a little slower */
   .menu { animation-duration: .24s; }
   .scrim { animation-duration: .27s; }
@@ -1572,20 +1577,30 @@ function setView(v) {
   state.view = v; document.body.dataset.view = v;
   if (old !== v && motionReady && !reducedMotion() && PANE[old] && PANE[v]) (wide() ? deskViews : slideViews)(old, v);
 }
-// computer: the sidebar stays; the note rises into place, the pages come back with a short fade
+// computer: the sidebar stays still; the note slides in from the right over the pages and back out
 const DESK_EASE = 'cubic-bezier(.32,.45,.25,1)';
 function deskViews(from, to) {
   if ((from === 'note') === (to === 'note')) return; // tags ↔ pages: same pane on the computer
-  if (to === 'note') $('#notePane').animate([{ opacity: 0, transform: 'translateY(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: DESK_EASE });
-  else requestAnimationFrame(() => popPages(280)); // after the grid is drawn again
+  slideViews(from === 'note' ? 'note' : 'grid', to === 'note' ? 'note' : 'grid');
 }
-// the pages of the grid appear one after the other (only the first rows, so it stays quick)
-function popPages(dur = 330) {
-  if (!wide() || !motionReady || reducedMotion()) return;
-  $('#gridPane').animate([{ opacity: .4 }, { opacity: 1 }], { duration: dur * .7, easing: 'ease-out' });
-  [...$('#grid').children].slice(0, 16).forEach((c, i) =>
-    c.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: i * 24, easing: DESK_EASE, fill: 'backwards' }));
+// another tag: its pages slide in from below (a tag lower in the list) or from above, pushing the old ones out
+function slideGrid(dir, render) {
+  if (!dir || !wide() || !motionReady || reducedMotion()) { render(); return; }
+  const g = $('#grid'), pane = $('#gridPane');
+  pane.querySelectorAll('.grid-ghost').forEach(x => x.remove());
+  const ghost = g.cloneNode(true);
+  ghost.removeAttribute('id'); ghost.classList.add('grid-ghost'); ghost.setAttribute('aria-hidden', 'true');
+  ghost.style.cssText = `position:absolute;left:0;right:0;top:${g.offsetTop}px;height:${g.clientHeight}px;overflow:hidden;pointer-events:none;z-index:2`;
+  pane.append(ghost); ghost.scrollTop = g.scrollTop;
+  render();
+  g.scrollTop = 0;
+  const h = g.clientHeight, opt = { duration: 470, easing: DESK_EASE };
+  pane.style.overflow = 'hidden';
+  g.animate([{ transform: `translateY(${dir * h}px)` }, { transform: 'none' }], opt);
+  const a = ghost.animate([{ transform: 'none' }, { transform: `translateY(${-dir * h}px)` }], opt);
+  a.onfinish = a.oncancel = () => { ghost.remove(); pane.style.overflow = ''; };
 }
+const tagIndex = v => [...document.querySelectorAll('#tagList .tag[data-v]')].findIndex(b => b.dataset.v === v);
 // phone: the new screen comes in from the right over the old one; going back, the old one leaves to the right
 let slideDone = null;
 function slideViews(from, to) {
@@ -1639,12 +1654,12 @@ function selectTag(tag) {
   if (state.selecting) setSelecting(false);
   document.body.classList.remove('reordering');
   const changed = tag !== state.tag, fromNote = state.view === 'note';
+  const dir = changed && !fromNote ? Math.sign(tagIndex(tag) - tagIndex(state.tag)) : 0;
   state.tag = tag; LS.set('tag', tag);
   if (state.query) { state.query = ''; $('#search').value = ''; }
   if (wide()) {
     if (state.view === 'note' && history.state && history.state.view === 'note') history.back(); // leave the note
-    go('grid', true);
-    if (changed && !fromNote) popPages();
+    slideGrid(dir, () => go('grid', true));
   } else go('grid');
 }
 
@@ -1691,7 +1706,7 @@ function renderTags() {
   const untagged = all.filter(r => !noteTags(r).length).length;
   const sel = !state.query && (wide() || state.view !== 'tags');
   const row = (value, name, count, icon) => el('button', {
-    class: 'tag' + (sel && state.tag === value ? ' on' : ''), onclick: () => selectTag(value),
+    class: 'tag' + (sel && state.tag === value ? ' on' : ''), onclick: () => selectTag(value), 'data-v': value,
   }, el('span', { html: icon }), el('span', { class: 'tn' }, name), el('span', { class: 'tc' }, String(count)), el('span', { class: 'phone-only', html: CHEV }));
   list.append(row('', t('All notes'), all.length, ICON_ALL));
   const favRow = row(FAV, t('Favourites'), all.filter(isFav).length, ICON_STAR);

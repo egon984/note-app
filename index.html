@@ -2054,6 +2054,26 @@ function startInlineAt(lineNo, caret) {
   setCaret(span, caret);
   span.scrollIntoView({ block: 'nearest' });
 }
+// arrows between items: the caret goes to the item above/below, near the same horizontal place
+function caretRect(el) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return null;
+  const r = sel.getRangeAt(0).cloneRange(); r.collapse(true);
+  const rs = r.getClientRects();
+  if (rs.length && rs[0].height) return rs[0];
+  return null; // empty item or start of a line: the caller uses the item itself
+}
+function startInlineNear(lineNo, x, fromBelow) {
+  const li = $(`#view li[data-line="${lineNo}"]`);
+  const span = li && li.querySelector(':scope > .txt, :scope > .task-row > .txt');
+  if (!span) return;
+  const r = document.createRange(); r.selectNodeContents(span);
+  const rs = [...r.getClientRects()].filter(x => x.width || x.height);
+  const box = rs.length ? (fromBelow ? rs[rs.length - 1] : rs[0]) : span.getBoundingClientRect();
+  const cx = Math.max(box.left + 1, Math.min(x, box.right - 1)), cy = box.top + box.height / 2;
+  startInline(span, li, x >= box.right - 1 ? null : { clientX: cx, clientY: cy });
+  span.scrollIntoView({ block: 'nearest' });
+}
 function setItemText(lineNo, prefix, text) {
   editBody(body => { const lines = body.split('\n'); lines[lineNo] = prefix + text; return lines.join('\n'); });
 }
@@ -2089,6 +2109,26 @@ $('#view').addEventListener('keydown', e => {
   const text = el.textContent.replace(/\n/g, ' ');
   const caret = getCaret(el), sel = window.getSelection();
   const collapsed = sel.rangeCount && sel.getRangeAt(0).collapsed;
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
+    const up = e.key === 'ArrowUp';
+    const cr = caretRect(el);
+    if (cr) { // a long item on more lines: move inside it until its first/last line
+      const all = document.createRange(); all.selectNodeContents(el);
+      const box = all.getBoundingClientRect(), half = cr.height / 2;
+      if (up ? cr.top - box.top > half : box.bottom - cr.bottom > half) return;
+    }
+    const items = [...$('#view').querySelectorAll('li[data-line]:not([data-noedit])')];
+    const next = items[items.indexOf(el.closest('li[data-line]')) + (up ? -1 : 1)];
+    if (!next) return;
+    e.preventDefault();
+    const x = cr ? cr.left : el.getBoundingClientRect().left;
+    let target = +next.dataset.line;
+    const removed = !text.trim();
+    finishInline();
+    if (removed && !up) target -= 1; // the empty item left disappears, the lines below move up by one
+    startInlineNear(target, x, up);
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     if (!text.trim()) { finishInline(); return; } // Enter on an empty item: the list ends here

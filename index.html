@@ -557,7 +557,7 @@ pre code { background: none; padding: 0; }
         <details id="ghDetails">
           <summary data-t="GitHub repository">GitHub repository</summary>
           <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
-          <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note">
+          <input id="repoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="owner/notes" data-tp="owner/notes">
           <label for="tokenIn" data-t="Access token">Access token</label>
           <div class="token-row">
             <input id="tokenIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
@@ -583,7 +583,7 @@ pre code { background: none; padding: 0; }
         <details id="mirrorGh">
           <summary data-t="Copy to a GitHub repository">Copy to a GitHub repository</summary>
           <label for="mRepoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
-          <input id="mRepoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="egon984/note-backup">
+          <input id="mRepoIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="owner/notes-backup" data-tp="owner/notes-backup">
           <label for="mTokIn" data-t="Access token">Access token</label>
           <input id="mTokIn" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
           <p class="hint" data-t="Use a private repository, different from the one with the notes. The token is kept only on this device.">Use a private repository, different from the one with the notes. The token is kept only on this device.</p>
@@ -632,6 +632,7 @@ const IT = {
   'No GitHub repository? You can also keep the notes only on this device, and connect a repository later.': 'Non hai un repository GitHub? Puoi anche tenere le note solo su questo dispositivo e collegare un repository più avanti.',
   'Use without GitHub': 'Usa senza GitHub', 'Only on this device': 'Solo su questo dispositivo',
   'Connected to {0}: uploading the notes from this device': 'Collegato a {0}: carico le note di questo dispositivo',
+  'owner/notes': 'utente/note', 'owner/notes-backup': 'utente/note-backup',
   'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
   'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
   'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
@@ -3032,7 +3033,7 @@ $('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state
 function openSettings() {
   $('#ghDetails').open = isGH() || !DBX_KEY;
   prepPkce();
-  $('#repoIn').value = cfg.repo || 'egon984/note';
+  $('#repoIn').value = cfg.repo || '';
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
   $('#langSel').value = LS.get('lang', 'system');

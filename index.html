@@ -99,6 +99,10 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
   padding: 12px 12px; border-radius: 10px; min-height: 50px;
 }
 .tag:hover { background: var(--hover); }
+@media (min-width: 860px) {
+  .tag, .icon-btn, .menu button, .row-btns button, .pill-btn { transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+  .page { transition: transform .18s cubic-bezier(.32,.45,.25,1), box-shadow .18s ease !important; }
+}
 .tag.on { background: var(--sel); }
 .tag.on .tn { color: var(--accent); font-weight: 650; }
 .tag svg { display: block; width: 20px; height: 20px; stroke: var(--dim); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -433,6 +437,18 @@ pre code { background: none; padding: 0; }
 .sync-state { font-size: 15px; font-weight: 600; margin: 2px 0 4px; display: flex; align-items: center; gap: 8px; }
 .sync-state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--check); flex: none; }
 .sync-state.local::before { background: var(--dim); }
+#lockScreen { display: none; position: fixed; inset: 0; z-index: 95; background: var(--bg); align-items: center; justify-content: center; padding: 24px; }
+html.locked #lockScreen { display: flex; }
+html.locked body > *:not(#lockScreen):not(#toasts):not(.scrim) { visibility: hidden; }
+html.locked .scrim { z-index: 96; }
+.lock-box { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 320px; }
+.lock-icon { width: 76px; height: 76px; border-radius: 18px; box-shadow: var(--page-shadow); }
+.lock-box h2 { margin: 6px 0 4px; font-size: 20px; }
+.lock-box .pill-btn { padding: 12px 26px; font-size: 16px; }
+#lockErr:empty { display: none; }
+.link-btn { border: 0; background: none; color: var(--dim); font-size: 14px; text-decoration: underline; padding: 6px; margin-top: 18px; }
+.check-row { display: flex; align-items: center; gap: 12px; font-size: 16px; padding: 4px 0; cursor: pointer; }
+.check-row input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
 #mirrorGh { margin-top: 10px; }
 #mirrorGh > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
 #mirrorGroup .sync-state { margin-top: 10px; }
@@ -574,6 +590,11 @@ pre code { background: none; padding: 0; }
           <div class="row-btns"><button id="localBtn" data-t="Use only on this device">Use only on this device</button></div>
         </div>
       </div>
+      <div class="group hidden" id="lockGroup">
+        <h3 data-t="Security">Security</h3>
+        <label class="check-row"><input type="checkbox" id="lockChk"><span id="lockLbl"></span></label>
+        <p class="hint" data-t="Asked every time you go back to the app. It applies only to this device.">Asked every time you go back to the app. It applies only to this device.</p>
+      </div>
       <div class="group" id="mirrorGroup">
         <h3 data-t="Backup copy">Backup copy</h3>
         <p class="hint" data-t="Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.">Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.</p>
@@ -607,9 +628,20 @@ pre code { background: none; padding: 0; }
 </section>
 
 <div id="toasts"></div>
+<div id="lockScreen" aria-live="polite">
+  <div class="lock-box">
+    <img src="icon-180.png" alt="" class="lock-icon">
+    <h2 data-t="Notes locked">Notes locked</h2>
+    <button type="button" class="pill-btn" id="unlockBtn" data-t="Unlock">Unlock</button>
+    <p id="lockErr" class="hint"></p>
+    <button type="button" class="link-btn" id="lockResetBtn" data-t="Can't unlock?">Can't unlock?</button>
+  </div>
+</div>
 <input type="file" id="importIn" multiple hidden>
 
 <script>
+// the lock covers the page before anything else is drawn
+try { if (localStorage.getItem('notes.lock')) document.documentElement.classList.add('locked'); } catch {}
 'use strict';
 
 /* =================== settings storage & i18n =================== */
@@ -633,6 +665,19 @@ const IT = {
   'Use without GitHub': 'Usa senza GitHub', 'Only on this device': 'Solo su questo dispositivo',
   'Connected to {0}: uploading the notes from this device': 'Collegato a {0}: carico le note di questo dispositivo',
   'owner/notes': 'utente/note', 'owner/notes-backup': 'utente/note-backup',
+  'Notes locked': 'Note bloccate', 'Unlock': 'Sblocca', "Can't unlock?": 'Non riesci a sbloccare?', 'Security': 'Sicurezza',
+  'Unlock with Face ID': 'Sblocca con Face ID', 'Unlock with Touch ID': 'Sblocca con Touch ID',
+  'Ask for Face ID or Touch ID when opening the app': 'Chiedi Face ID o Touch ID all\'apertura dell\'app',
+  'Ask for your fingerprint or face when opening the app': 'Chiedi impronta o volto all\'apertura dell\'app',
+  'Asked every time you go back to the app. It applies only to this device.': 'Viene chiesto ogni volta che torni nell\'app. Vale solo per questo dispositivo.',
+  'Not unlocked: try again.': 'Non sbloccato: riprova.',
+  'Lock on: it will be asked every time you go back to the app.': 'Blocco attivo: verrà chiesto ogni volta che torni nell\'app.',
+  'Lock off': 'Blocco disattivato',
+  'The lock could not be turned on: {0}': 'Non è stato possibile attivare il blocco: {0}',
+  'Notes lock': 'Blocco delle note',
+  'Reset the app on this device': 'Reimposta l\'app su questo dispositivo',
+  'To remove the lock without unlocking, the app erases everything it keeps on this device: the copy of the notes, the access to GitHub or Dropbox and the settings. The notes on GitHub or Dropbox are not touched; notes kept only on this device would be lost.': 'Per togliere il blocco senza sbloccare, l\'app cancella tutto ciò che tiene su questo dispositivo: la copia delle note, l\'accesso a GitHub o Dropbox e le impostazioni. Le note su GitHub o Dropbox non vengono toccate; quelle tenute solo su questo dispositivo andrebbero perse.',
+  'Erase and reset': 'Cancella e reimposta',
   'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
   'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
   'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
@@ -1524,7 +1569,21 @@ const ORDER = { tags: 0, grid: 1, note: 2 }, PANE = { tags: '#sidebar', grid: '#
 function setView(v) {
   const old = state.view;
   state.view = v; document.body.dataset.view = v;
-  if (old !== v && motionReady && !wide() && !reducedMotion() && PANE[old] && PANE[v]) slideViews(old, v);
+  if (old !== v && motionReady && !reducedMotion() && PANE[old] && PANE[v]) (wide() ? deskViews : slideViews)(old, v);
+}
+// computer: the sidebar stays; the note rises into place, the pages come back with a short fade
+const DESK_EASE = 'cubic-bezier(.32,.45,.25,1)';
+function deskViews(from, to) {
+  if ((from === 'note') === (to === 'note')) return; // tags ↔ pages: same pane on the computer
+  if (to === 'note') $('#notePane').animate([{ opacity: 0, transform: 'translateY(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: DESK_EASE });
+  else requestAnimationFrame(() => popPages(200)); // after the grid is drawn again
+}
+// the pages of the grid appear one after the other (only the first rows, so it stays quick)
+function popPages(dur = 240) {
+  if (!wide() || !motionReady || reducedMotion()) return;
+  $('#gridPane').animate([{ opacity: .4 }, { opacity: 1 }], { duration: dur * .7, easing: 'ease-out' });
+  [...$('#grid').children].slice(0, 16).forEach((c, i) =>
+    c.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: dur, delay: i * 18, easing: DESK_EASE, fill: 'backwards' }));
 }
 // phone: the new screen comes in from the right over the old one; going back, the old one leaves to the right
 let slideDone = null;
@@ -1578,11 +1637,13 @@ window.addEventListener('popstate', () => {
 function selectTag(tag) {
   if (state.selecting) setSelecting(false);
   document.body.classList.remove('reordering');
+  const changed = tag !== state.tag, fromNote = state.view === 'note';
   state.tag = tag; LS.set('tag', tag);
   if (state.query) { state.query = ''; $('#search').value = ''; }
   if (wide()) {
     if (state.view === 'note' && history.state && history.state.view === 'note') history.back(); // leave the note
     go('grid', true);
+    if (changed && !fromNote) popPages();
   } else go('grid');
 }
 
@@ -3033,6 +3094,7 @@ $('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state
 function openSettings() {
   $('#ghDetails').open = isGH() || !DBX_KEY;
   prepPkce();
+  showLockUI();
   $('#repoIn').value = cfg.repo || '';
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
@@ -3286,9 +3348,88 @@ $('#search').addEventListener('input', e => {
   }
   renderTags(); renderGrid();
 });
+/* ---------- lock with Face ID / Touch ID / fingerprint (a passkey of this device), off by default ---------- */
+const lockCfg = () => LS.get('lock', null); // { id }: the passkey made for the lock
+const appleDevice = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const fromB64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function lockAvailable() {
+  try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch { return false; }
+}
+async function verifyOwner(signal) {
+  const c = lockCfg();
+  const res = await navigator.credentials.get({ signal, publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, timeout: 60000, userVerification: 'required',
+    allowCredentials: [{ type: 'public-key', id: fromB64url(c.id) }] } });
+  if (!res || !(new Uint8Array(res.response.authenticatorData)[32] & 4)) throw new DOMException('not verified', 'NotAllowedError'); // flag UV
+}
+function lockNow() {
+  if (!lockCfg() || unlocking) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  document.documentElement.classList.add('locked');
+  $('#lockErr').textContent = '';
+}
+let unlocking = null; // the pending check, if any
+async function unlock(auto = false) {
+  if (!lockCfg()) return;
+  if (unlocking) { if (auto) return; unlocking.abort(); } // a tap replaces a check still waiting
+  const ctl = new AbortController(); unlocking = ctl;
+  const t0 = Date.now();
+  try {
+    await verifyOwner(ctl.signal);
+    document.documentElement.classList.remove('locked');
+    $('#lockErr').textContent = '';
+  } catch (e) {
+    // an automatic try that the browser refuses at once (no tap yet) just waits for the button
+    if (ctl.signal.aborted) return;
+    if (!(auto && Date.now() - t0 < 1500)) $('#lockErr').textContent = t('Not unlocked: try again.');
+  } finally { if (unlocking === ctl) unlocking = null; }
+}
+function showLockUI() {
+  const lbl = appleDevice ? t('Ask for Face ID or Touch ID when opening the app') : t('Ask for your fingerprint or face when opening the app');
+  $('#lockLbl').textContent = lbl;
+  $('#lockChk').checked = !!lockCfg();
+  lockAvailable().then(ok => $('#lockGroup').classList.toggle('hidden', !(ok && (window.matchMedia('(pointer: coarse)').matches || lockCfg()))));
+}
+$('#lockChk').addEventListener('change', async e => {
+  const box = e.target;
+  if (box.checked) {
+    try {
+      const cred = await navigator.credentials.create({ publicKey: {
+        rp: { name: t('Notes lock'), id: location.hostname },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: t('Notes lock'), displayName: t('Notes lock') },
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        timeout: 60000, attestation: 'none' } });
+      LS.set('lock', { id: b64url(new Uint8Array(cred.rawId)) });
+      toast(t('Lock on: it will be asked every time you go back to the app.'));
+    } catch (err) {
+      box.checked = false;
+      if (!(err && err.name === 'NotAllowedError')) toast(t('The lock could not be turned on: {0}', err && err.message || err), true);
+    }
+  } else {
+    try { await verifyOwner(); LS.del('lock'); toast(t('Lock off')); }
+    catch { box.checked = true; }
+  }
+});
+$('#unlockBtn').addEventListener('click', () => unlock(false));
+$('#lockResetBtn').addEventListener('click', async () => {
+  const ok = await ask({ title: t('Reset the app on this device'),
+    text: t('To remove the lock without unlocking, the app erases everything it keeps on this device: the copy of the notes, the access to GitHub or Dropbox and the settings. The notes on GitHub or Dropbox are not touched; notes kept only on this device would be lost.'),
+    buttons: [{ label: t('Cancel'), value: false }, { label: t('Erase and reset'), value: true, danger: true }] });
+  if (!ok) return;
+  await store.clear().catch(() => {});
+  try { Object.keys(localStorage).filter(k => k.startsWith('notes.')).forEach(k => localStorage.removeItem(k)); } catch {}
+  location.reload();
+});
+// the button says just "Unlock": the phone itself shows Face ID or Touch ID, and the page cannot tell which one it has
+
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { commitEditor(); flushPersist(); if (pendingCount()) syncNow(); }
-  else if (synced()) syncNow();
+  if (document.visibilityState === 'hidden') { lockNow(); commitEditor(); flushPersist(); if (pendingCount()) syncNow(); }
+  else {
+    if (document.documentElement.classList.contains('locked')) unlock(true);
+    if (synced()) syncNow();
+  }
 });
 window.addEventListener('pagehide', () => { commitEditor(); flushPersist(); });
 window.addEventListener('online', () => syncNow());
@@ -3350,6 +3491,7 @@ async function start() {
   }
   setTimeout(() => { motionReady = true; }, 300);
   prepPkce();
+  if (document.documentElement.classList.contains('locked')) { if (lockCfg()) unlock(true); else document.documentElement.classList.remove('locked'); }
   if (dbxBack) {
     await finishDropbox(dbxBack.code, dbxBack.verifier, redirectUri(), dbxBack.purpose);
     if (dbxBack.purpose !== 'mirror') return;

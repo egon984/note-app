@@ -103,7 +103,7 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
   .tag, .icon-btn, .menu button, .row-btns button, .pill-btn { transition: background-color .2s ease, color .2s ease, box-shadow .2s ease; }
   .page { transition: transform .24s cubic-bezier(.32,.45,.25,1), box-shadow .24s ease !important; }
 }
-.tag.on { background: var(--sel); }
+.tag.on { background: var(--sel); background: color-mix(in srgb, var(--sel) 70%, transparent); } /* a little lighter than the other selections */
 .tag.on .tn { font-weight: 650; } /* the text keeps its colour; the selection is the background */
 /* the tags screen on the phone shows no selection: also while it is being uncovered by the edge swipe */
 #sidebar.no-sel .tag.on { background: none; }

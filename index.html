@@ -20,7 +20,7 @@
   --accent: #3584e4; --accent-fg: #ffffff; --hover: rgba(0,0,0,.05); --sel: rgba(53,132,228,.12);
   --danger: #e01b24; --warn-bg: #fdf3d0; --warn-fg: #6b5000; --shadow: 0 8px 28px rgba(0,0,0,.18);
   --page-shadow: 0 1px 2px rgba(0,0,0,.08), 0 2px 8px rgba(0,0,0,.06);
-  --check: #3584e4; --side: 270px;
+  --check: #3584e4; --side: 270px; --side-sel: var(--sel);
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: dark) {
@@ -30,6 +30,7 @@
     --danger: #ff7b63; --warn-bg: #4a3d10; --warn-fg: #f7e3a0; --shadow: 0 8px 28px rgba(0,0,0,.5);
     --page-shadow: 0 1px 2px rgba(0,0,0,.4), 0 2px 10px rgba(0,0,0,.3);
     --check: #3584e4;
+    --side-sel: var(--sel-strong, rgba(120,174,237,.28));
   }
 }
 /* a note's own colour overrides the palette inside its page and its editor */
@@ -103,7 +104,7 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
   .tag, .icon-btn, .menu button, .row-btns button, .pill-btn { transition: background-color .2s ease, color .2s ease, box-shadow .2s ease; }
   .page { transition: transform .24s cubic-bezier(.32,.45,.25,1), box-shadow .24s ease !important; }
 }
-.tag.on { background: var(--sel); background: color-mix(in srgb, var(--sel) 70%, transparent); } /* a little lighter than the other selections */
+.tag.on { background: var(--side-sel); } /* light theme: as the other selections; dark theme: stronger, else it reads as a dark patch */
 .tag.on .tn { font-weight: 650; } /* the text keeps its colour; the selection is the background */
 /* the tags screen on the phone shows no selection: also while it is being uncovered by the edge swipe */
 #sidebar.no-sel .tag.on { background: none; }
@@ -835,7 +836,7 @@ function applyAccent() {
   const hex = LS.get('accent', null);
   const root = document.documentElement.style;
   if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) {
-    for (const k of ['--accent', '--accent-fg', '--sel', '--check']) root.removeProperty(k);
+    for (const k of ['--accent', '--accent-fg', '--sel', '--sel-strong', '--check']) root.removeProperty(k);
     return;
   }
   const n = parseInt(hex.slice(1), 16), rgb = [n >> 16 & 255, n >> 8 & 255, n & 255];
@@ -846,6 +847,7 @@ function applyAccent() {
   // white on the buttons whenever it is readable enough (3:1, bold text and controls), black on light colours
   root.setProperty('--accent-fg', 1.05 / (L + .05) >= 3 ? '#ffffff' : '#000000');
   root.setProperty('--sel', `rgba(${rgb.join(',')}, .16)`);
+  root.setProperty('--sel-strong', `rgba(${rgb.join(',')}, .28)`);
 }
 function setAccent(hex, save = true) {
   if (hex) LS.set('accent', hex.toLowerCase()); else LS.del('accent');

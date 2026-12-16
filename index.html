@@ -456,6 +456,10 @@ html.locked .scrim { z-index: 96; }
 .check-row { display: flex; align-items: center; gap: 12px; font-size: 16px; padding: 4px 0; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
 #mirrorGh { margin-top: 10px; }
+.about-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 10px; }
+.about-icon { width: 52px; height: 52px; border-radius: 12px; box-shadow: var(--page-shadow); flex: none; }
+.about-name { font-weight: 700; font-size: 17px; }
+.about-by { margin: 4px 0; }
 #mirrorGh > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 4px 0; }
 #mirrorGroup .sync-state { margin-top: 10px; }
 #ghDetails { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
@@ -629,6 +633,18 @@ html.locked .scrim { z-index: 96; }
         </ol>
         <p class="hint" data-th="tokhint"></p>
       </div>
+      <div class="group about">
+        <h3 data-t="About">About</h3>
+        <div class="about-row">
+          <img src="icon-180.png" alt="" class="about-icon">
+          <div>
+            <div class="about-name">Note</div>
+            <div class="hint" data-t="Markdown notes, synced with GitHub or Dropbox">Markdown notes, synced with GitHub or Dropbox</div>
+          </div>
+        </div>
+        <p class="about-by"><span data-t="Made by">Made by</span> Frederic Bontemps</p>
+        <p class="hint"><span data-t="Version">Version</span> <span id="appVersion"></span> · <a href="https://github.com/egon984/note-app" target="_blank" rel="noopener" data-t="Source code">Source code</a></p>
+      </div>
     </div>
   </div>
 </section>
@@ -684,6 +700,8 @@ const IT = {
   'Reset the app on this device': 'Reimposta l\'app su questo dispositivo',
   'To remove the lock without unlocking, the app erases everything it keeps on this device: the copy of the notes, the access to GitHub or Dropbox and the settings. The notes on GitHub or Dropbox are not touched; notes kept only on this device would be lost.': 'Per togliere il blocco senza sbloccare, l\'app cancella tutto ciò che tiene su questo dispositivo: la copia delle note, l\'accesso a GitHub o Dropbox e le impostazioni. Le note su GitHub o Dropbox non vengono toccate; quelle tenute solo su questo dispositivo andrebbero perse.',
   'Erase and reset': 'Cancella e reimposta',
+  'About': 'Informazioni', 'Made by': 'Realizzata da', 'Version': 'Versione', 'Source code': 'Codice sorgente',
+  'Markdown notes, synced with GitHub or Dropbox': 'Note in Markdown, sincronizzate con GitHub o Dropbox',
   'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
   'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
   'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
@@ -3159,6 +3177,7 @@ function openSettings() {
   $('#ghDetails').open = isGH() || !DBX_KEY;
   prepPkce();
   showLockUI();
+  showVersion();
   $('#repoIn').value = cfg.repo || '';
   $('#tokenIn').value = cfg.token;
   $('#tokenIn').type = 'password'; $('#showTokBtn').textContent = t('Show');
@@ -3451,6 +3470,12 @@ async function unlock(auto = false) {
     if (ctl.signal.aborted) return;
     if (!(auto && Date.now() - t0 < 1500)) $('#lockErr').textContent = t('Not unlocked: try again.');
   } finally { if (unlocking === ctl) unlocking = null; }
+}
+function showVersion() {
+  const v = $('#appVersion');
+  if (v.textContent) return;
+  fetch('sw.js', { cache: 'no-store' }).then(r => r.text()).then(t => { const m = t.match(/note-app-v(\d+)/); if (m) v.textContent = m[1]; })
+    .catch(() => caches && caches.keys().then(k => { const m = k.join(' ').match(/note-app-v(\d+)/); if (m) v.textContent = m[1]; }).catch(() => {}));
 }
 function showLockUI() {
   const lbl = appleDevice ? t('Ask for Face ID or Touch ID when opening the app') : t('Ask for your fingerprint or face when opening the app');

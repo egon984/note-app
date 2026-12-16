@@ -1799,7 +1799,7 @@ function renderTags() {
   }
   const tags = tagsOf(all);
   const untagged = all.filter(r => !noteTags(r).length).length;
-  const sel = !state.query && (wide() || state.view !== 'tags');
+  const sel = !state.query && wide(); // phone: the tags screen never shows a selection, not even while it slides away
   const row = (value, name, count, icon) => el('button', {
     class: 'tag' + (sel && state.tag === value ? ' on' : ''), onclick: () => selectTag(value), 'data-v': value,
   }, el('span', { html: icon }), el('span', { class: 'tn' }, name), el('span', { class: 'tc' }, String(count)), el('span', { class: 'phone-only', html: CHEV }));

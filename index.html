@@ -1665,6 +1665,10 @@ function applyView(view) {
 // Back/forward that the browser or the system made (swipe from the screen edge, back button):
 // they already show their own sliding picture, so the app does not slide a second time.
 let ownBack = 0, noSlide = false;
+// The page never scrolls as a whole (each pane scrolls on its own): tell the browser not to restore a scroll
+// position. With 'auto', iOS keeps its picture of the page after a back swipe while it waits for that restore,
+// and the picture eats the first tap.
+try { history.scrollRestoration = 'manual'; } catch {}
 function appBack() { ownBack = Date.now(); history.back(); }
 window.addEventListener('popstate', () => {
   noSlide = Date.now() - ownBack > 1500;

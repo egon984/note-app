@@ -1645,14 +1645,12 @@ function slideViews(from, to) {
   };
   anims[0].onfinish = slideDone;
 }
-function hashFor(view) {
-  if (view === 'note' && state.cur) return '#n=' + encodeURIComponent(state.cur.path);
-  if (view === 'grid') return state.query ? '#q=' + encodeURIComponent(state.query) : '#t=' + encodeURIComponent(state.tag);
-  return '#';
-}
+// History entries keep the screen (and the open note) in their state and never change the address:
+// iOS handles a back swipe over address changes (#…) as a real navigation, and the picture it keeps
+// on screen afterwards swallows the first tap.
+function entryFor(view) { return view === 'note' && state.cur ? { view, path: state.cur.path } : { view }; }
 function go(view, replace = false) {
-  const h = hashFor(view);
-  if (replace) history.replaceState({ view }, '', h); else history.pushState({ view }, '', h);
+  if (replace) history.replaceState(entryFor(view), ''); else history.pushState(entryFor(view), '');
   applyView(view);
 }
 function applyView(view) {
@@ -1665,10 +1663,6 @@ function applyView(view) {
 // Back/forward that the browser or the system made (swipe from the screen edge, back button):
 // they already show their own sliding picture, so the app does not slide a second time.
 let ownBack = 0, noSlide = false;
-// The page never scrolls as a whole (each pane scrolls on its own): tell the browser not to restore a scroll
-// position. With 'auto', iOS keeps its picture of the page after a back swipe while it waits for that restore,
-// and the picture eats the first tap.
-try { history.scrollRestoration = 'manual'; } catch {}
 function appBack() { ownBack = Date.now(); history.back(); }
 window.addEventListener('popstate', () => {
   noSlide = Date.now() - ownBack > 1500;
@@ -1676,11 +1670,10 @@ window.addEventListener('popstate', () => {
   setTimeout(() => { noSlide = false; }, 1000);
   const v = (history.state && history.state.view) || 'tags';
   if (v === 'note') {
-    const m = location.hash.match(/^#n=(.*)$/);
-    const r = m && notes.get(decodeURIComponent(m[1]));
+    const p = history.state && history.state.path;
+    const r = p && notes.get(p);
     if (r && !r.deleted) { openNote(r.path, false); return; }
   }
-  if (v === 'grid' && state.query === '' && location.hash.startsWith('#q=')) { /* stale search entry */ }
   applyView(v === 'note' ? 'grid' : v);
 });
 function selectTag(tag) {
@@ -1923,8 +1916,8 @@ function openNote(path, push = true) {
   if (state.cur && state.cur !== r) commitEditor();
   state.cur = r; state.editing = false; savedFlash = null;
   if (push) {
-    if (state.view === 'note') history.replaceState({ view: 'note' }, '', hashFor('note'));
-    else history.pushState({ view: 'note' }, '', hashFor('note'));
+    if (state.view === 'note') history.replaceState(entryFor('note'), '');
+    else history.pushState(entryFor('note'), '');
   }
   setView('note');
   renderTags(); renderNote(); updateStatus();
@@ -2585,7 +2578,7 @@ function moveNote(r, path, text) {
   const n = { path, text, sha: old && old !== r ? old.sha : null, dirty: true, deleted: false, mtime: Date.now() };
   if (r.sha) { r.deleted = true; r.dirty = true; persist(r, true); } else removeLocal(r.path);
   notes.set(path, n); persist(n, true);
-  if (state.cur === r) { state.cur = n; history.replaceState({ view: 'note' }, '', hashFor('note')); }
+  if (state.cur === r) { state.cur = n; history.replaceState(entryFor('note'), ''); }
   return n;
 }
 async function newNote() {
@@ -3438,7 +3431,7 @@ $('#search').addEventListener('input', e => {
   if (wide()) {
     // computer: results fill the pages area on the right
     if (state.view === 'note') { closeNote(); setView('grid'); }
-    history.replaceState({ view: 'grid' }, '', hashFor('grid'));
+    history.replaceState(entryFor('grid'), '');
   }
   renderTags(); renderGrid();
 });
@@ -3581,13 +3574,15 @@ async function start() {
     net.loaded = cfg.local || !!(await store.get('loaded').catch(() => false));
   }
   // where to start: phone → tags, computer → pages; a link to a note opens it
+  // an old link (#n=…) or a reload with a note open reopens it; the address is then cleaned
   const m = location.hash.match(/^#n=(.*)$/);
-  history.replaceState({ view: wide() ? 'grid' : 'tags' }, '', '#');
+  const reopen = m ? decodeURIComponent(m[1]) : history.state && history.state.view === 'note' ? history.state.path : null;
+  history.replaceState({ view: wide() ? 'grid' : 'tags' }, '', location.pathname + location.search);
   setView(wide() ? 'grid' : 'tags');
   renderTags(); renderGrid(); renderNote(); updateNet();
-  if (m && notes.has(decodeURIComponent(m[1]))) {
-    if (!wide()) history.pushState({ view: 'grid' }, '', hashFor('grid')), setView('grid');
-    openNote(decodeURIComponent(m[1]));
+  if (reopen && notes.has(reopen)) {
+    if (!wide()) history.pushState({ view: 'grid' }, ''), setView('grid');
+    openNote(reopen);
   }
   setTimeout(() => { motionReady = true; }, 300);
   prepPkce();

@@ -1595,6 +1595,9 @@ function setView(v) {
   if (old !== v) noSlide = false; // used up by this change of screen
   state.view = v; document.body.dataset.view = v;
   if (old !== v && motionReady && !still && !reducedMotion() && PANE[old] && PANE[v]) (wide() ? deskViews : slideViews)(old, v);
+  // after a back swipe of the system, iOS keeps showing its picture of the page until something is painted,
+  // and that picture swallows the first tap: a tiny, invisible animation makes the page draw at once
+  else if (old !== v && still && PANE[v]) $(wide() && v !== 'note' ? '#gridPane' : PANE[v]).animate([{ opacity: .99 }, { opacity: 1 }], { duration: 120 });
 }
 // computer: the sidebar stays still; the note slides in from the right over the pages and back out
 const DESK_EASE = 'cubic-bezier(.32,.45,.25,1)';

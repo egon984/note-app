@@ -1573,9 +1573,10 @@ const wide = () => window.matchMedia('(min-width: 860px)').matches;
 let motionReady = false; // no slide while the page starts
 const ORDER = { tags: 0, grid: 1, note: 2 }, PANE = { tags: '#sidebar', grid: '#gridPane', note: '#notePane' };
 function setView(v) {
-  const old = state.view;
+  const old = state.view, still = noSlide;
+  if (old !== v) noSlide = false; // used up by this change of screen
   state.view = v; document.body.dataset.view = v;
-  if (old !== v && motionReady && !reducedMotion() && PANE[old] && PANE[v]) (wide() ? deskViews : slideViews)(old, v);
+  if (old !== v && motionReady && !still && !reducedMotion() && PANE[old] && PANE[v]) (wide() ? deskViews : slideViews)(old, v);
 }
 // computer: the sidebar stays still; the note slides in from the right over the pages and back out
 const DESK_EASE = 'cubic-bezier(.32,.45,.25,1)';
@@ -1640,7 +1641,14 @@ function applyView(view) {
   setView(view);
   renderTags(); renderGrid(); renderNote();
 }
+// Back/forward that the browser or the system made (swipe from the screen edge, back button):
+// they already show their own sliding picture, so the app does not slide a second time.
+let ownBack = 0, noSlide = false;
+function appBack() { ownBack = Date.now(); history.back(); }
 window.addEventListener('popstate', () => {
+  noSlide = Date.now() - ownBack > 1500;
+  ownBack = 0;
+  setTimeout(() => { noSlide = false; }, 1000);
   const v = (history.state && history.state.view) || 'tags';
   if (v === 'note') {
     const m = location.hash.match(/^#n=(.*)$/);
@@ -1658,7 +1666,7 @@ function selectTag(tag) {
   state.tag = tag; LS.set('tag', tag);
   if (state.query) { state.query = ''; $('#search').value = ''; }
   if (wide()) {
-    if (state.view === 'note' && history.state && history.state.view === 'note') history.back(); // leave the note
+    if (state.view === 'note' && history.state && history.state.view === 'note') appBack(); // leave the note
     slideGrid(dir, () => go('grid', true));
   } else go('grid');
 }
@@ -1949,7 +1957,7 @@ function renderNote() {
 }
 function goBack() {
   commitEditor();
-  if (history.state && history.state.view === 'note') history.back();
+  if (history.state && history.state.view === 'note') appBack();
   else go(wide() ? 'grid' : 'grid', true);
 }
 
@@ -3397,7 +3405,7 @@ $('#newBtn').addEventListener('click', newNote);
 $('#newBtnTags').addEventListener('click', newNote);
 $('#backBtn').addEventListener('click', goBack);
 $('#gridBack').addEventListener('click', () => {
-  if (state.selecting) { setSelecting(false); return; } if (history.state && history.state.view === 'grid') history.back(); else go('tags', true); });
+  if (state.selecting) { setSelecting(false); return; } if (history.state && history.state.view === 'grid') appBack(); else go('tags', true); });
 $('#refreshBtn').addEventListener('click', () => { commitEditor(); net.lastErr = null; syncNow(); });
 $('#search').addEventListener('input', e => {
   state.query = e.target.value.trim() ? e.target.value : '';

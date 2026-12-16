@@ -105,6 +105,9 @@ header.bar h1 small { font-weight: 500; color: var(--dim); font-size: 14px; marg
 }
 .tag.on { background: var(--sel); }
 .tag.on .tn { color: var(--accent); font-weight: 650; }
+/* the tags screen on the phone shows no selection: also while it is being uncovered by the edge swipe */
+#sidebar.no-sel .tag.on { background: none; }
+#sidebar.no-sel .tag.on .tn { color: inherit; font-weight: inherit; }
 .tag svg { display: block; width: 20px; height: 20px; stroke: var(--dim); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .tag .tn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tag .tc { color: var(--dim); font-size: 14px; }
@@ -1633,6 +1636,7 @@ function edgeBegin() {
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const a = $(PANE[from]), b = $(PANE[to]);
   b.classList.add('leaving'); a.classList.add('over');
+  if (to === 'tags') b.classList.add('no-sel'); // show it as it will be once there
   Object.assign(edge, { on: true, from, to, a, b, w: a.offsetWidth || window.innerWidth });
 }
 function edgeMove(dx) {
@@ -1652,7 +1656,7 @@ function edgeEnd(cancelled) {
                { transform: done ? 'none' : 'translateX(-28%)', filter: done ? 'brightness(1)' : 'brightness(.92)' }], opt);
   a1.onfinish = () => {
     for (const x of [g.a, g.b]) { x.getAnimations().forEach(an => an.cancel()); x.style.transform = ''; x.style.filter = ''; }
-    g.a.classList.remove('over'); g.b.classList.remove('leaving');
+    g.a.classList.remove('over'); g.b.classList.remove('leaving', 'no-sel');
     if (!done) return;
     if (g.from === 'grid' && state.selecting) setSelecting(false);
     noSlide = true; // the finger already moved the screens

@@ -1624,6 +1624,64 @@ function slideGrid(dir, render) {
 }
 const tagIndex = v => [...document.querySelectorAll('#tagList .tag[data-v]')].findIndex(b => b.dataset.v === v);
 // phone: the new screen comes in from the right over the old one; going back, the old one leaves to the right
+/* ---------- iPhone: swipe from the left edge to go back, following the finger ---------- */
+let edge = null;
+function edgeBegin() {
+  const from = state.view, to = from === 'note' ? 'grid' : 'tags';
+  if (slideDone) slideDone();
+  if (from === 'note') commitEditor();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const a = $(PANE[from]), b = $(PANE[to]);
+  b.classList.add('leaving'); a.classList.add('over');
+  Object.assign(edge, { on: true, from, to, a, b, w: a.offsetWidth || window.innerWidth });
+}
+function edgeMove(dx) {
+  const p = Math.min(1, dx / edge.w);
+  edge.dx = dx;
+  edge.a.style.transform = `translateX(${dx}px)`;
+  edge.b.style.transform = `translateX(${-28 * (1 - p)}%)`;
+  edge.b.style.filter = `brightness(${.92 + .08 * p})`;
+}
+function edgeEnd(cancelled) {
+  const g = edge; edge = null;
+  if (!g || !g.on) return;
+  const p = Math.min(1, g.dx / g.w), done = !cancelled && (p > .35 || g.v > .45);
+  const opt = { duration: Math.max(120, 470 * (done ? 1 - p : p)), easing: 'cubic-bezier(.32,.45,.25,1)', fill: 'forwards' };
+  const a1 = g.a.animate([{ transform: `translateX(${g.dx}px)` }, { transform: done ? 'translateX(100%)' : 'none' }], opt);
+  g.b.animate([{ transform: `translateX(${-28 * (1 - p)}%)`, filter: `brightness(${.92 + .08 * p})` },
+               { transform: done ? 'none' : 'translateX(-28%)', filter: done ? 'brightness(1)' : 'brightness(.92)' }], opt);
+  a1.onfinish = () => {
+    for (const x of [g.a, g.b]) { x.getAnimations().forEach(an => an.cancel()); x.style.transform = ''; x.style.filter = ''; }
+    g.a.classList.remove('over'); g.b.classList.remove('leaving');
+    if (!done) return;
+    if (g.from === 'grid' && state.selecting) setSelecting(false);
+    noSlide = true; // the finger already moved the screens
+    appBack();
+  };
+}
+document.addEventListener('touchstart', e => {
+  edge = null;
+  if (!iosNav || wide() || state.view === 'tags' || e.touches.length !== 1) return;
+  if (document.querySelector('.scrim:not(.closing)') || document.documentElement.classList.contains('locked') || !$('#settingsPane').classList.contains('hidden')) return;
+  const t = e.touches[0];
+  if (t.clientX > 28) return;
+  edge = { x: t.clientX, y: t.clientY, on: false, dx: 0, v: 0, lx: t.clientX, lt: e.timeStamp };
+}, { passive: true, capture: true });
+document.addEventListener('touchmove', e => {
+  if (!edge) return;
+  const t = e.touches[0], dx = t.clientX - edge.x, dy = t.clientY - edge.y;
+  if (!edge.on) {
+    if (Math.abs(dy) > 12 && Math.abs(dy) > dx) { edge = null; return; } // scrolling, not a swipe
+    if (dx < 10) return;
+    edgeBegin();
+  }
+  e.preventDefault();
+  edge.v = (t.clientX - edge.lx) / Math.max(1, e.timeStamp - edge.lt); edge.lx = t.clientX; edge.lt = e.timeStamp;
+  edgeMove(Math.max(0, dx));
+}, { passive: false, capture: true });
+document.addEventListener('touchend', () => edgeEnd(false), { capture: true });
+document.addEventListener('touchcancel', () => edgeEnd(true), { capture: true });
+
 let slideDone = null;
 function slideViews(from, to) {
   if (slideDone) slideDone();
@@ -1650,6 +1708,7 @@ function slideViews(from, to) {
 // on screen afterwards swallows the first tap.
 function entryFor(view) { return view === 'note' && state.cur ? { view, path: state.cur.path } : { view }; }
 function go(view, replace = false) {
+  if (iosNav) replace = true;
   if (replace) history.replaceState(entryFor(view), ''); else history.pushState(entryFor(view), '');
   applyView(view);
 }
@@ -1663,7 +1722,13 @@ function applyView(view) {
 // Back/forward that the browser or the system made (swipe from the screen edge, back button):
 // they already show their own sliding picture, so the app does not slide a second time.
 let ownBack = 0, noSlide = false;
-function appBack() { ownBack = Date.now(); history.back(); }
+// iPhone/iPad: the screens do not go into the browser history. iOS's own swipe-back over history entries leaves
+// a picture of the page on screen that swallows the next tap; the app has its own edge swipe instead (below).
+const iosNav = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function appBack() {
+  if (iosNav) { go(state.view === 'note' ? 'grid' : 'tags', true); return; }
+  ownBack = Date.now(); history.back();
+}
 window.addEventListener('popstate', () => {
   noSlide = Date.now() - ownBack > 1500;
   ownBack = 0;
@@ -1916,7 +1981,7 @@ function openNote(path, push = true) {
   if (state.cur && state.cur !== r) commitEditor();
   state.cur = r; state.editing = false; savedFlash = null;
   if (push) {
-    if (state.view === 'note') history.replaceState(entryFor('note'), '');
+    if (state.view === 'note' || iosNav) history.replaceState(entryFor('note'), '');
     else history.pushState(entryFor('note'), '');
   }
   setView('note');
@@ -3581,7 +3646,7 @@ async function start() {
   setView(wide() ? 'grid' : 'tags');
   renderTags(); renderGrid(); renderNote(); updateNet();
   if (reopen && notes.has(reopen)) {
-    if (!wide()) history.pushState({ view: 'grid' }, ''), setView('grid');
+    if (!wide()) history[iosNav ? 'replaceState' : 'pushState']({ view: 'grid' }, ''), setView('grid');
     openNote(reopen);
   }
   setTimeout(() => { motionReady = true; }, 300);

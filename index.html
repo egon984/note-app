@@ -389,9 +389,9 @@ pre code { background: none; padding: 0; }
 .menu { animation: menuIn .14s cubic-bezier(.32,.45,.25,1); }
 .scrim { animation: fadeIn .16s ease-out; }
 .scrim > .dialog { animation: dlgIn .19s cubic-bezier(.32,.45,.25,1); }
-.scrim.closing { opacity: 0; transition: opacity .14s ease-in; pointer-events: none; }
-.scrim.closing > .menu { transform: scale(.96); transition: transform .14s ease-in; }
-.scrim.closing > .dialog { transform: scale(.97); transition: transform .14s ease-in; }
+.scrim.closing { opacity: 0; transition: opacity .12s ease-in; pointer-events: none; }
+.scrim.closing > .menu { transform: scale(.96); transition: transform .12s ease-in; }
+.scrim.closing > .dialog { transform: scale(.97); transition: transform .12s ease-in; }
 @media (min-width: 860px) { .scrim.closing, .scrim.closing > .menu, .scrim.closing > .dialog { transition-duration: .13s; } }
 #settingsPane.closing-pane { pointer-events: none; }
 .pane.leaving { display: flex !important; position: absolute; inset: 0; pointer-events: none; }
@@ -402,9 +402,9 @@ pre code { background: none; padding: 0; }
   #sidebar { position: relative; z-index: 4; }
 }
 @media (max-width: 859px) { /* phone: a little slower */
-  .menu { animation-duration: .24s; }
-  .scrim { animation-duration: .27s; }
-  .scrim > .dialog { animation-duration: .32s; }
+  .menu { animation-duration: .21s; }
+  .scrim { animation-duration: .235s; }
+  .scrim > .dialog { animation-duration: .28s; }
 }
 @media (prefers-reduced-motion: reduce) {
   .menu, .scrim, .scrim > .dialog { animation: none; }
@@ -1652,7 +1652,7 @@ function edgeEnd(cancelled) {
   const g = edge; edge = null;
   if (!g || !g.on) return;
   const p = Math.min(1, g.dx / g.w), done = !cancelled && (p > .35 || g.v > .45);
-  const opt = { duration: Math.max(120, 470 * (done ? 1 - p : p)), easing: 'cubic-bezier(.32,.45,.25,1)', fill: 'forwards' };
+  const opt = { duration: Math.max(110, 410 * (done ? 1 - p : p)), easing: 'cubic-bezier(.32,.45,.25,1)', fill: 'forwards' };
   const a1 = g.a.animate([{ transform: `translateX(${g.dx}px)` }, { transform: done ? 'translateX(100%)' : 'none' }], opt);
   g.b.animate([{ transform: `translateX(${-28 * (1 - p)}%)`, filter: `brightness(${.92 + .08 * p})` },
                { transform: done ? 'none' : 'translateX(-28%)', filter: done ? 'brightness(1)' : 'brightness(.92)' }], opt);
@@ -1694,7 +1694,7 @@ function slideViews(from, to) {
   const fwd = ORDER[to] > ORDER[from];
   const a = $(PANE[from]), b = $(PANE[to]), top = fwd ? b : a, under = fwd ? a : b;
   a.classList.add('leaving'); top.classList.add('over');
-  const opt = { duration: wide() ? 290 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' };
+  const opt = { duration: wide() ? 290 : 410, easing: 'cubic-bezier(.32,.45,.25,1)' };
   const anims = [
     top.animate(fwd ? [{ transform: 'translateX(100%)' }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], opt),
     under.animate(fwd ? [{ transform: 'none', filter: 'brightness(1)' }, { transform: 'translateX(-28%)', filter: 'brightness(.92)' }]
@@ -2595,7 +2595,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 function closeScrim(scrim) {
   if (reducedMotion() || scrim.classList.contains('closing')) { scrim.remove(); return; }
   scrim.classList.add('closing');
-  setTimeout(() => scrim.remove(), wide() ? 140 : 150);
+  setTimeout(() => scrim.remove(), wide() ? 140 : 130);
 }
 function ask({ title, text, body, buttons, stack = false }) {
   return new Promise(resolve => {
@@ -3258,14 +3258,14 @@ function openSettings() {
   if (hideAnim) { const a = hideAnim; hideAnim = null; a.cancel(); sp.classList.remove('closing-pane'); }
   const was = sp.classList.contains('hidden');
   sp.classList.remove('hidden');
-  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 160 : 470, easing: 'cubic-bezier(.32,.45,.25,1)' });
+  if (was && motionReady && !reducedMotion()) sp.animate(wide() ? [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide() ? 160 : 410, easing: 'cubic-bezier(.32,.45,.25,1)' });
 }
 let hideAnim = null; // settings still closing: opening them again must win
 function hideSettings() {
   const sp = $('#settingsPane');
   if (sp.classList.contains('hidden')) return;
   if (reducedMotion()) { sp.classList.add('hidden'); return; }
-  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 120 : 380, easing: 'cubic-bezier(.4,0,.6,1)' });
+  const a = sp.animate(wide() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: wide() ? 120 : 330, easing: 'cubic-bezier(.4,0,.6,1)' });
   sp.classList.add('closing-pane');
   hideAnim = a;
   a.onfinish = () => { if (hideAnim !== a) return; hideAnim = null; sp.classList.remove('closing-pane'); sp.classList.add('hidden'); a.cancel(); };

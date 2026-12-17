@@ -146,8 +146,8 @@ h1.reonly { font-size: 15px !important; font-weight: 600 !important; color: var(
 }
 .page .pgrip svg { width: 20px; height: 20px; fill: currentColor; }
 /* the whole page is the handle now: no grip */
-body.reordering .page { animation: wobble .25s ease-in-out infinite alternate; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-body.reordering .cell:nth-child(2n) .page { animation-delay: -.12s; }
+body.reordering .page { animation: wobble .13s ease-in-out infinite alternate; /* about the speed of iOS's icon jiggle */ -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.reordering .cell:nth-child(2n) .page { animation-delay: -.065s; }
 @keyframes wobble { from { transform: rotate(-.6deg); } to { transform: rotate(.6deg); } }
 .cell.drag-src .page { opacity: .25; animation: none; }
 .page-ghost { position: fixed; z-index: 80; pointer-events: none; margin: 0; transform: scale(1.04) rotate(1deg); box-shadow: var(--shadow) !important; opacity: .95; }

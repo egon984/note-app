@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#222226" media="(prefers-color-scheme: dark)">
@@ -448,6 +448,7 @@ pre code { background: none; padding: 0; }
 .sync-state.local::before { background: var(--dim); }
 #lockScreen { display: none; position: fixed; inset: 0; z-index: 95; background: var(--bg); align-items: center; justify-content: center; padding: 24px; }
 html.locked #lockScreen { display: flex; }
+@media (pointer: coarse) { html, body { touch-action: manipulation; } } /* no double-tap zoom on phones */
 html.locked body > *:not(#lockScreen):not(#toasts):not(.scrim) { visibility: hidden; }
 html.locked .scrim { z-index: 96; }
 .lock-box { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 320px; }
@@ -665,6 +666,12 @@ html.locked .scrim { z-index: 96; }
 <input type="file" id="importIn" multiple hidden>
 
 <script>
+// Phones and tablets: no zooming. Android follows the viewport line above; iOS ignores it, so its pinch
+// gestures are stopped here, and double-tap zoom is turned off with touch-action in the CSS.
+if (window.matchMedia('(pointer: coarse)').matches) {
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+}
 // the lock covers the page before anything else is drawn
 try { if (localStorage.getItem('notes.lock')) document.documentElement.classList.add('locked'); } catch {}
 'use strict';

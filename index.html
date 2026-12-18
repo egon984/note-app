@@ -712,6 +712,10 @@ const IT = {
   'Erase and reset': 'Cancella e reimposta',
   'About': 'Informazioni', 'Made by': 'Realizzata da', 'Version': 'Versione', 'Source code': 'Codice sorgente',
   'Markdown notes, synced with GitHub or Dropbox': 'Note in Markdown, sincronizzate con GitHub o Dropbox',
+  'Rename the tag…': 'Rinomina il tag…', 'Rename the tag': 'Rinomina il tag', 'New name': 'Nuovo nome', 'The name is empty': 'Il nome è vuoto',
+  'The name cannot contain " \\ / , [ ]': 'Il nome non può contenere " \\ / , [ ]',
+  'The tag “{0}” already exists: the notes of the two tags will be put together under “{0}”.': 'Il tag «{0}» esiste già: le note dei due tag verranno riunite sotto «{0}».',
+  'Put together': 'Riunisci', 'Tag renamed in 1 note': 'Tag rinominato in 1 nota', 'Tag renamed in {0} notes': 'Tag rinominato in {0} note',
   'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
   'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
   'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
@@ -1816,11 +1820,82 @@ function renderTags() {
   list.append(favRow);
   if (tags.length) {
     list.append(el('div', { class: 'tag-sep' }));
-    for (const [name, count] of tags) list.append(row(name, name, count, ICON_TAG));
+    for (const [name, count] of tags) {
+      const b = row(name, name, count, ICON_TAG);
+      tagRowMenu(b, name);
+      list.append(b);
+    }
     if (untagged) list.append(row(UNTAGGED, t('Untagged'), untagged, ICON_NONE));
   }
   list.append(el('div', { class: 'tag-sep' }));
   list.append(row(TRASH, t('Trash'), trashed().length, ICON_TRASH));
+}
+
+/* ---------- rename a tag (in every note that has it) ---------- */
+const isRealTag = v => !!v && v !== FAV && v !== UNTAGGED && v !== TRASH;
+// computer: right click on the tag; phone: hold it
+function tagRowMenu(b, name) {
+  const show = () => openMenu(b, [{ label: t('Rename…'), action: () => renameTag(name) }]);
+  b.addEventListener('contextmenu', e => { e.preventDefault(); show(); });
+  let timer = null, x0 = 0, y0 = 0, held = false;
+  b.addEventListener('pointerdown', e => {
+    held = false;
+    if (e.pointerType === 'mouse') return;
+    x0 = e.clientX; y0 = e.clientY;
+    timer = setTimeout(() => {
+      timer = null; held = true; if (navigator.vibrate) navigator.vibrate(10);
+      // the finger lifting would "click" the menu's background and close it at once: swallow that click
+      const eat = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      document.addEventListener('click', eat, { capture: true, once: true });
+      document.addEventListener('pointerup', () => setTimeout(() => document.removeEventListener('click', eat, { capture: true }), 60), { capture: true, once: true });
+      show();
+    }, 450);
+  });
+  b.addEventListener('pointermove', e => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { clearTimeout(timer); timer = null; } });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { clearTimeout(timer); timer = null; });
+  b.addEventListener('click', e => { if (held) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+}
+async function renameTag(old) {
+  commitEditor();
+  const nameIn = el('input', { value: old, autocomplete: 'off', autocapitalize: 'off', enterkeyhint: 'done' });
+  const body = el('div', {}, el('label', {}, t('New name')), nameIn);
+  nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); body.closest('.dialog').querySelector('button.primary').click(); } });
+  setTimeout(() => { nameIn.focus(); nameIn.select(); }, 50);
+  let name;
+  while (true) {
+    const ok = await ask({ title: t('Rename the tag'), body, buttons: [
+      { label: t('Cancel'), value: null }, { label: t('Rename'), value: 'ok', primary: true }] });
+    if (!ok) return;
+    name = nameIn.value.trim().replace(/\s+/g, ' ');
+    if (!name) { toast(t('The name is empty'), true); continue; }
+    if (/["\\/,\[\]]/.test(name)) { toast(t('The name cannot contain " \\ / , [ ]'), true); continue; }
+    break;
+  }
+  if (name === old) return;
+  const lo = old.toLowerCase(), ln = name.toLowerCase();
+  const other = ln !== lo && tagsOf([...notes.values()].filter(r => !r.deleted)).find(([n]) => n.toLowerCase() === ln);
+  if (other) {
+    const merge = await ask({ title: t('Rename the tag'), text: t('The tag “{0}” already exists: the notes of the two tags will be put together under “{0}”.', other[0]),
+      buttons: [{ label: t('Cancel'), value: null }, { label: t('Put together'), value: 'ok', primary: true }] });
+    if (!merge) return;
+    name = other[0];
+  }
+  let n = 0;
+  for (const r of [...notes.values()]) {
+    if (r.deleted) continue;
+    const now = noteTags(r);
+    if (!now.some(x => x.toLowerCase() === lo)) continue;
+    const next = [];
+    for (const x of now.map(x => x.toLowerCase() === lo ? name : x)) if (!next.some(y => y.toLowerCase() === x.toLowerCase())) next.push(x);
+    if (inTrash(r)) { // in the trash: only the tags written in the note (a folder stays where it is)
+      r.text = setTags(r.text, next.filter(x => x.toLowerCase() !== (dirOf(realPath(r.path)) || '').toLowerCase()));
+      markDirty(r); n++;
+    } else if (applyTags(r, next)) n++;
+  }
+  if (state.tag && state.tag.toLowerCase() === lo) { state.tag = name; LS.set('tag', name); }
+  renderTags(); renderGrid(); renderNote(); updateStatus();
+  scheduleSync(300);
+  toast(n === 1 ? t('Tag renamed in 1 note') : t('Tag renamed in {0} notes', n));
 }
 
 /* =================== pages grid =================== */
@@ -3254,6 +3329,7 @@ $('#gridMenuBtn').addEventListener('click', e => openMenu(e.currentTarget, state
 ] : [
   { label: t('Select notes'), action: () => { if (state.order.length) setSelecting(true); } },
   ...(state.query.trim() ? [] : [{ label: t('Reorder the notes'), action: () => setReordering(true) }]),
+  ...(isRealTag(state.tag) && !state.query.trim() ? [{ label: t('Rename the tag…'), action: () => renameTag(state.tag) }] : []),
   '-',
   { label: t('Alphabetical order') + (orderData().mode === 'alpha' ? '  ✓' : ''), action: () => setSortMode('alpha') },
   { label: t('Custom order') + (orderData().mode === 'manual' ? '  ✓' : ''), action: () => setSortMode('manual') },

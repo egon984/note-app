@@ -462,6 +462,13 @@ html.locked .scrim { z-index: 96; }
 .check-row { display: flex; align-items: center; gap: 12px; font-size: 16px; padding: 4px 0; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; margin: 0; }
 #mirrorGh { margin-top: 10px; }
+.ver-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; margin-top: 8px; }
+.ver-item { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--card); color: var(--fg);
+  border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; }
+.ver-item:hover { background: var(--hover); }
+.ver-item b { display: block; font-size: 15px; }
+.ver-item small { color: var(--dim); font-size: 13px; }
+.ver-item .sw { width: 18px; height: 18px; border-radius: 50%; flex: none; border: 1px solid var(--line); }
 .about-row { display: flex; align-items: center; gap: 14px; margin: 6px 0 10px; }
 .about-icon { width: 52px; height: 52px; border-radius: 12px; box-shadow: var(--page-shadow); flex: none; }
 .about-name { font-weight: 700; font-size: 17px; }
@@ -577,6 +584,7 @@ html.locked .scrim { z-index: 96; }
         </div>
         <div class="custom-row"><input type="color" id="accentIn"><span data-t="Custom colour">Custom colour</span></div>
         <p class="hint" data-t="Colours chosen here are saved among your colours.">Colours chosen here are saved among your colours.</p>
+        <div class="row-btns" id="prefsVerRow"><button id="prefsVerBtn" data-t="Earlier versions…">Earlier versions…</button></div>
       </div>
       <div class="group">
         <h3 data-t="Sync">Sync</h3>
@@ -718,6 +726,11 @@ const IT = {
   'The name cannot contain " \\ / , [ ]': 'Il nome non può contenere " \\ / , [ ]',
   'The tag “{0}” already exists: the notes of the two tags will be put together under “{0}”.': 'Il tag «{0}» esiste già: le note dei due tag verranno riunite sotto «{0}».',
   'Put together': 'Riunisci', 'Tag renamed in 1 note': 'Tag rinominato in 1 nota', 'Tag renamed in {0} notes': 'Tag rinominato in {0} note',
+  'Earlier versions…': 'Versioni precedenti…', 'Earlier versions of the preferences': 'Versioni precedenti delle preferenze',
+  'Choose the version to bring back. It becomes the current one on all your devices.': 'Scegli la versione da riprendere. Diventerà quella attuale su tutti i tuoi dispositivi.',
+  'No earlier versions yet': 'Ancora nessuna versione precedente', 'Restore the preferences of {0}?': 'Ripristinare le preferenze del {0}?',
+  'Preferences restored': 'Preferenze ripristinate', 'System language': 'Lingua del sistema', 'Default accent': 'Accento predefinito',
+  'Accent {0}': 'Accento {0}', '1 colour of yours': '1 colore tuo', '{0} colours of yours': '{0} colori tuoi',
   'Backup copy': 'Copia di sicurezza', 'Switch to Dropbox': 'Passa a Dropbox',
   'Every change is also sent to a second service, as a copy that is always up to date. The app never reads it back: files changed there get overwritten.': 'Ogni modifica viene inviata anche a un secondo servizio, come copia sempre aggiornata. L\'app non la rilegge mai: i file modificati lì vengono sovrascritti.',
   'Copy to Dropbox': 'Copia su Dropbox', 'Copy to a GitHub repository': 'Copia su un repository GitHub',
@@ -865,7 +878,7 @@ function setAccent(hex, save = true) {
   if (hex) LS.set('accent', hex.toLowerCase()); else LS.del('accent');
   applyAccent();
   drawAccentSwatches();
-  if (save) saveSettingsFile();
+  if (save) { touchPrefs('accent'); saveSettingsFile(); }
 }
 /* ---------- language and accent travel with the notes: .note-app-settings.json ---------- */
 const SETTINGS_PATH = '.note-app-settings.json';
@@ -874,36 +887,128 @@ function readSettingsFile() {
   if (!r || r.deleted) return null;
   try { return JSON.parse(r.text); } catch { return null; }
 }
+/* Each preference carries the date it was last changed ON PURPOSE, here or on another device
+   (see claude/sincronizzazione-preferenze.md). A preference never touched has date 0, so it never
+   overwrites a real choice coming from another device; when two devices changed different
+   preferences, both changes survive. */
+const PREF_KEYS = ['language', 'accent', 'accents'];
+const prefTimes = () => { const t = LS.get('prefsTimes', null); return t && typeof t === 'object' ? t : {}; };
+function touchPrefs(...keys) { const t = prefTimes(); for (const k of keys) t[k] = Date.now(); LS.set('prefsTimes', t); }
+const localPrefs = () => ({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents() });
+function settingsText() {
+  const times = {}; const lt = prefTimes();
+  for (const k of PREF_KEYS) times[k] = lt[k] || 0;
+  return JSON.stringify({ ...localPrefs(), times, updated: Math.max(0, ...Object.values(times)) }, null, 1) + '\n';
+}
+function prefValid(k, v) {
+  if (k === 'language') return ['system', 'en', 'it'].includes(v);
+  if (k === 'accent') return v === null || isHex(v);
+  return Array.isArray(v);
+}
+// dates in a file; a file from an older version has none: its values count from its "updated"
+function fileTimes(d) {
+  const out = {};
+  for (const k of PREF_KEYS) if (k in d) out[k] = d.times && typeof d.times === 'object' ? (+d.times[k] || 0) : (+d.updated || 0);
+  return out;
+}
+function setPref(k, v) {
+  if (k === 'language') { if (v === LS.get('lang', 'system')) return false; LS.set('lang', v); applyLang(); $('#langSel').value = v; return true; }
+  if (k === 'accent') { const a = v ? v.toLowerCase() : null; if (a === LS.get('accent', null)) return false; setAccent(a, false); return true; }
+  const list = v.filter(isHex).map(h => h.toLowerCase());
+  if (JSON.stringify(list) === JSON.stringify(myAccents())) return false;
+  LS.set('accents', list); return true;
+}
+// Bring a settings file into this device. For each preference the more recent change wins
+// (a tie goes to the file). takeAll: a device just connected takes everything from the file.
+// Returns true when this device has newer choices that the file lacks (the file must be rewritten).
+function mergeSettings(d, takeAll = false) {
+  if (!d || typeof d !== 'object') return false;
+  const lt = prefTimes(), ft = fileTimes(d), nt = { ...lt };
+  let changed = false, localNewer = false;
+  for (const k of PREF_KEYS) {
+    if (!(k in d) || !prefValid(k, d[k])) { if (!takeAll && (lt[k] || 0) > 0) localNewer = true; continue; }
+    if (takeAll || (ft[k] || 0) >= (lt[k] || 0)) {
+      if (setPref(k, d[k])) changed = true;
+      nt[k] = ft[k] || 0; // the file's date, not "now": otherwise this device would send it back as new
+    } else localNewer = true;
+  }
+  LS.set('prefsTimes', nt);
+  if (changed) { drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); }
+  return localNewer;
+}
+/* earlier versions of the preferences file: GitHub keeps every commit, Dropbox keeps the file's revisions */
+async function settingsVersions() {
+  if (isDbx()) {
+    let d;
+    try { d = await dbx.call('rpc', 'files/list_revisions', { path: '/' + SETTINGS_PATH, limit: 20 }); }
+    catch (e) { if (e.status === 404) return []; throw e; }
+    return (d.entries || []).map(e => ({ when: Date.parse(e.server_modified), load: () => dbx.call('down', 'files/download', { path: 'rev:' + e.rev }) }));
+  }
+  const list = await gh.req('GET', '/commits?path=' + encodeURIComponent(SETTINGS_PATH) + '&per_page=20');
+  return (list || []).map(c => ({ when: Date.parse(c.commit.committer.date || c.commit.author.date),
+    load: async () => b64dec((await gh.req('GET', '/contents/' + gh.enc(SETTINGS_PATH) + '?ref=' + c.sha)).content) }));
+}
+function prefsSummary(d) {
+  const parts = [];
+  parts.push(d.language === 'it' ? 'Italiano' : d.language === 'en' ? 'English' : t('System language'));
+  parts.push(isHex(d.accent) ? t('Accent {0}', d.accent.toLowerCase()) : t('Default accent'));
+  const n = Array.isArray(d.accents) ? d.accents.filter(isHex).length : 0;
+  if (n) parts.push(n === 1 ? t('1 colour of yours') : t('{0} colours of yours', n));
+  return parts.join(' · ');
+}
+async function showPrefsVersions() {
+  if (!synced()) return;
+  let versions;
+  const btn = $('#prefsVerBtn'); btn.disabled = true;
+  try {
+    versions = await settingsVersions();
+    await pool(versions, 6, async v => { try { v.data = JSON.parse(await v.load()); } catch { v.data = null; } });
+  } catch (e) { toast(errText(e), true); return; }
+  finally { btn.disabled = false; }
+  versions = versions.filter(v => v.data && typeof v.data === 'object');
+  let chosen = null;
+  const listEl = el('div', { class: 'ver-list' });
+  if (!versions.length) listEl.append(el('p', { class: 'hint' }, t('No earlier versions yet')));
+  for (const v of versions) {
+    const sw = el('span', { class: 'sw' });
+    sw.style.background = isHex(v.data.accent) ? v.data.accent : (darkMQ.matches ? '#78aeed' : '#3584e4');
+    listEl.append(el('button', { type: 'button', class: 'ver-item', onclick: e => { chosen = v; e.currentTarget.closest('.dialog').querySelector('.btns button').click(); } },
+      sw, el('span', {}, el('b', {}, new Date(v.when).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })), el('small', {}, prefsSummary(v.data)))));
+  }
+  await ask({ title: t('Earlier versions of the preferences'), text: versions.length ? t('Choose the version to bring back. It becomes the current one on all your devices.') : null,
+    body: listEl, buttons: [{ label: t('Cancel'), value: null }] });
+  if (!chosen) return;
+  const ok = await ask({ title: t('Earlier versions of the preferences'),
+    text: t('Restore the preferences of {0}?', new Date(chosen.when).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })),
+    body: el('p', { class: 'hint' }, prefsSummary(chosen.data)),
+    buttons: [{ label: t('Cancel'), value: null }, { label: t('Restore'), value: 'ok', primary: true }] });
+  if (!ok) return;
+  mergeSettings(chosen.data, true);
+  touchPrefs(...PREF_KEYS); // the restored version becomes the newest everywhere
+  saveSettingsFile();
+  drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus();
+  toast(t('Preferences restored'));
+}
 function saveSettingsFile() {
   if (!ready()) return;
-  const text = JSON.stringify({ language: LS.get('lang', 'system'), accent: LS.get('accent', null), accents: myAccents(), updated: Date.now() }, null, 1) + '\n';
+  const text = settingsText();
   let r = notes.get(SETTINGS_PATH);
   if (!r) { r = { path: SETTINGS_PATH, text, sha: null, dirty: true, deleted: false, mtime: Date.now() }; notes.set(SETTINGS_PATH, r); }
   else { r.text = text; r.dirty = true; r.deleted = false; r.mtime = Date.now(); }
   persist(r, true);
   scheduleSync(1500);
 }
-// the synced file wins over what this device remembered
-function applySettingsFile() {
+// the settings file kept with the notes, merged into this device
+function applySettingsFile(takeAll = false) {
   const d = readSettingsFile();
-  if (!d) return;
-  let changed = false;
-  if (['system', 'en', 'it'].includes(d.language) && d.language !== LS.get('lang', 'system')) {
-    LS.set('lang', d.language); applyLang(); $('#langSel').value = d.language; changed = true;
-  }
-  const acc = typeof d.accent === 'string' && /^#[0-9a-f]{6}$/i.test(d.accent) ? d.accent.toLowerCase() : null;
-  if (acc !== LS.get('accent', null)) { setAccent(acc, false); changed = true; }
-  if (Array.isArray(d.accents)) {
-    const list = d.accents.filter(isHex).map(h => h.toLowerCase());
-    if (JSON.stringify(list) !== JSON.stringify(myAccents())) { LS.set('accents', list); changed = true; }
-  }
-  if (changed) { drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); }
+  return d ? mergeSettings(d, takeAll) : false;
 }
 const isHex = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
 const myAccents = () => (LS.get('accents', []) || []).filter(isHex);
 function saveMyAccents(list) {
   LS.set('accents', list);
   drawAccentSwatches();
+  touchPrefs('accents');
   saveSettingsFile();
 }
 function rememberAccent(hex) {
@@ -1486,6 +1591,7 @@ async function pool(items, n, fn) {
 }
 async function syncOnce() {
   const api = backend();
+  const fresh = !!LS.get('prefsFresh', false); // just connected: take the preferences, send none
   const remote = new Map([...await api.list()].filter(([p]) => /\.md$/i.test(p) || p === ORDER_PATH || p === SETTINGS_PATH));
   let changedView = false;
 
@@ -1504,21 +1610,21 @@ async function syncOnce() {
     if (!r) {
       notes.set(path, r = { path, text: theirs, sha, dirty: false, deleted: false, mtime: 0 });
       persist(r, true); changedView = true;
-      if (path === SETTINGS_PATH) applySettingsFile();
+      if (path === SETTINGS_PATH && applySettingsFile(fresh)) saveSettingsFile();
       continue;
     }
     if (!r.dirty) {
       r.text = theirs; r.sha = sha; persist(r, true); changedView = true;
-      if (path === SETTINGS_PATH) applySettingsFile(); else noteChangedRemotely(r);
+      if (path === SETTINGS_PATH) { if (applySettingsFile(fresh)) saveSettingsFile(); } else noteChangedRemotely(r);
       continue;
     }
     if (path === SETTINGS_PATH) {
-      // changed on two devices: the most recent change wins
-      let mine = {}, other = {};
-      try { mine = JSON.parse(r.text); } catch {}
+      // changed here and elsewhere: preference by preference, the more recent change wins
+      let other = null;
       try { other = JSON.parse(theirs); } catch {}
-      if ((other.updated || 0) > (mine.updated || 0)) { r.text = theirs; r.dirty = false; }
-      r.sha = sha; persist(r, true); applySettingsFile();
+      r.sha = sha;
+      if (mergeSettings(other, fresh)) saveSettingsFile();
+      else { r.text = theirs; r.dirty = false; persist(r, true); }
       continue;
     }
     if (r.deleted) { r.deleted = false; r.dirty = false; r.text = theirs; r.sha = sha; persist(r, true); changedView = true; continue; }
@@ -1538,6 +1644,7 @@ async function syncOnce() {
 
   // first time with synced settings: this device's choices become everybody's
   if (!notes.has(SETTINGS_PATH) && (LS.get('lang', 'system') !== 'system' || LS.get('accent', null) || myAccents().length)) saveSettingsFile();
+  if (fresh) LS.del('prefsFresh');
 
   // 2. send local changes (creations first, deletions last)
   const out = [...notes.values()].filter(r => r.dirty).sort((a, b) => a.deleted - b.deleted);
@@ -3229,6 +3336,7 @@ async function importFiles(fileList) {
     if (['system', 'en', 'it'].includes(st.language)) { LS.set('lang', st.language); applyLang(); $('#langSel').value = st.language; }
     if ('accent' in st) setAccent(typeof st.accent === 'string' && /^#[0-9a-f]{6}$/i.test(st.accent) ? st.accent : null, false);
     if (Array.isArray(st.accents)) { LS.set('accents', [...new Set([...myAccents(), ...st.accents.filter(isHex).map(h => h.toLowerCase())])]); drawAccentSwatches(); }
+    touchPrefs('language', 'accent', 'accents'); // restoring an archive is a choice made now
     saveSettingsFile();
     toast(t('Archive restored: {0} notes', n));
   } else toast((n === 1 ? t('Imported 1 note') : t('Imported {0} notes', n)) + (skipped ? ' · ' + skippedTxt : ''));
@@ -3369,6 +3477,7 @@ function hideSettings() {
 }
 function closeSettings() { if (ready()) hideSettings(); }
 function showModeUI() {
+  $('#prefsVerRow').classList.toggle('hidden', !synced());
   const st = $('#syncState');
   st.textContent = isDbx() ? (cfg.dbx.email ? t('Connected to Dropbox ({0})', cfg.dbx.email) : t('Connected to Dropbox'))
     : isGH() ? t('Connected to GitHub ({0})', cfg.repo) : cfg.local ? t('Only on this device') : '';
@@ -3420,7 +3529,7 @@ $('#copyTokBtn').addEventListener('click', async () => {
   catch { const i = $('#tokenIn'); i.type = 'text'; $('#showTokBtn').textContent = t('Hide'); i.focus(); i.select(); }
 });
 $('#settingsBack').addEventListener('click', closeSettings);
-$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); saveSettingsFile(); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
+$('#langSel').addEventListener('change', e => { LS.set('lang', e.target.value); touchPrefs('language'); saveSettingsFile(); applyLang(); drawAccentSwatches(); renderTags(); renderGrid(); renderNote(); updateStatus(); showRepoWarn(); });
 $('#connectBtn').addEventListener('click', async () => {
   const repo = $('#repoIn').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/+$/, '');
   const token = $('#tokenIn').value.trim();
@@ -3439,8 +3548,11 @@ $('#connectBtn').addEventListener('click', async () => {
       // the notes on this device go up to GitHub: all of them become changes to send
       cfg.local = false; LS.del('local');
       await adoptNotes(repo);
+      LS.set('prefsFresh', true); // a device just connected receives the preferences, it does not impose its own
     } else if (cfg.local || old.repo !== repo || !old.token) {
-      cfg.local = false; LS.del('local'); await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', ''); }
+      cfg.local = false; LS.del('local'); await resetLocal(); await store.set('repo', repo); state.tag = ''; LS.set('tag', '');
+      LS.set('prefsFresh', true);
+    }
     net.branch = info.default_branch || 'main'; net.online = true; net.lastErr = null;
     toast(fromLocal && notes.size ? t('Connected to {0}: uploading the notes from this device', repo) : t('Connected to {0}', repo));
     showRepoWarn();
@@ -3528,6 +3640,7 @@ async function finishDropbox(code, verifier, redirect, purpose = 'main') {
   try { cfg.dbx.email = (await dbx.call('rpc', 'users/get_current_account')).email || ''; } catch {}
   LS.set('dbx', cfg.dbx);
   const owner = 'dropbox:' + cfg.dbx.account;
+  LS.set('prefsFresh', true); // a device just connected receives the preferences, it does not impose its own
   if (carry) await adoptNotes(owner);
   else if ((await store.get('repo').catch(() => null)) !== owner) { await resetLocal(); await store.set('repo', owner).catch(() => {}); state.tag = ''; LS.set('tag', ''); }
   net.online = true; net.lastErr = null;
@@ -3538,6 +3651,7 @@ async function finishDropbox(code, verifier, redirect, purpose = 'main') {
 }
 function revokeDbx() { if (dbx.access) fetch('https://api.dropboxapi.com/2/auth/token/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + dbx.access } }).catch(() => {}); }
 $('#dbxBtn').addEventListener('click', () => connectDropbox('main'));
+$('#prefsVerBtn').addEventListener('click', showPrefsVersions);
 
 function startMirror(m) {
   cfg.mirror = m; LS.set('mirror', m);

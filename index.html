@@ -456,6 +456,11 @@ pre code { background: none; padding: 0; }
 #lockScreen { display: none; position: fixed; inset: 0; z-index: 95; background: var(--bg); align-items: center; justify-content: center; padding: 24px; }
 html.locked #lockScreen { display: flex; }
 @media (pointer: coarse) { html, body { touch-action: manipulation; } } /* no double-tap zoom on phones */
+/* phones and tablets: no scroll bars anywhere (lists still scroll with the finger) */
+@media (pointer: coarse) {
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; width: 0; height: 0; background: transparent; }
+}
 html.locked body > *:not(#lockScreen):not(#toasts):not(.scrim) { visibility: hidden; }
 html.locked .scrim { z-index: 96; }
 .lock-box { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; max-width: 320px; }

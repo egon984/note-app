@@ -584,7 +584,6 @@ html.locked .scrim { z-index: 96; }
         </div>
         <div class="custom-row"><input type="color" id="accentIn"><span data-t="Custom colour">Custom colour</span></div>
         <p class="hint" data-t="Colours chosen here are saved among your colours.">Colours chosen here are saved among your colours.</p>
-        <div class="row-btns" id="prefsVerRow"><button id="prefsVerBtn" data-t="Earlier versions…">Earlier versions…</button></div>
       </div>
       <div class="group">
         <h3 data-t="Sync">Sync</h3>
@@ -594,6 +593,7 @@ html.locked .scrim { z-index: 96; }
           <div class="row-btns"><button class="primary" id="dbxBtn" data-t="Connect Dropbox">Connect Dropbox</button></div>
           <p class="hint" data-t="The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.">The notes are saved as .md files in the Apps folder of your Dropbox; the app cannot see the rest. A copy stays on this device, so they work offline too.</p>
         </div>
+        <div class="row-btns" id="prefsVerRow"><button id="prefsVerBtn" data-t="Earlier versions of the preferences…">Earlier versions of the preferences…</button></div>
         <details id="ghDetails">
           <summary data-t="GitHub repository">GitHub repository</summary>
           <label for="repoIn" data-t="Repository (owner/name)">Repository (owner/name)</label>
@@ -726,7 +726,7 @@ const IT = {
   'The name cannot contain " \\ / , [ ]': 'Il nome non può contenere " \\ / , [ ]',
   'The tag “{0}” already exists: the notes of the two tags will be put together under “{0}”.': 'Il tag «{0}» esiste già: le note dei due tag verranno riunite sotto «{0}».',
   'Put together': 'Riunisci', 'Tag renamed in 1 note': 'Tag rinominato in 1 nota', 'Tag renamed in {0} notes': 'Tag rinominato in {0} note',
-  'Earlier versions…': 'Versioni precedenti…', 'Earlier versions of the preferences': 'Versioni precedenti delle preferenze',
+  'Earlier versions of the preferences…': 'Versioni precedenti delle preferenze…', 'Earlier versions of the preferences': 'Versioni precedenti delle preferenze',
   'Choose the version to bring back. It becomes the current one on all your devices.': 'Scegli la versione da riprendere. Diventerà quella attuale su tutti i tuoi dispositivi.',
   'No earlier versions yet': 'Ancora nessuna versione precedente', 'Restore the preferences of {0}?': 'Ripristinare le preferenze del {0}?',
   'Preferences restored': 'Preferenze ripristinate', 'System language': 'Lingua del sistema', 'Default accent': 'Accento predefinito',

@@ -205,6 +205,11 @@ body.selecting .page .pt { padding-right: 26px; }
   padding: 14px 14px calc(var(--safe-bottom) + 100px);
 }
 @media (min-width: 860px) { #grid, .grid-ghost { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px; padding: 22px 26px 100px; } }
+/* phone turned sideways: same size of page as upright (it used to fit 5 smaller ones in a row) */
+@media (max-width: 859px) and (orientation: landscape) {
+  #grid, .grid-ghost { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+}
 #grid > .empty { grid-column: 1 / -1; }
 .cell { min-width: 0; }
 .page {

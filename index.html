@@ -295,7 +295,8 @@ body.selecting .page .pt { padding-right: 26px; }
 #view li:not(.task) > .grip { left: calc(-1.5em - 46px); top: -4px; }
 #view li.task > .task-row > .grip { left: -46px; top: 1px; }
 @media (min-width: 860px) and (max-width: 1149px) { #view { padding-left: 50px; } }
-#view li:hover > .grip, #view li:hover > .task-row > .grip, #view li.dragging .grip { opacity: .75; }
+/* only when the pointer is on the grip itself (its place stays hoverable while invisible) */
+#view .grip:hover, #view li.dragging .grip { opacity: .75; }
 /* touch screens: no grips — hold an item to drag it */
 @media (pointer: coarse) {
   .grip { display: none !important; }

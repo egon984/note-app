@@ -290,13 +290,16 @@ body.selecting .page .pt { padding-right: 26px; }
 }
 .grip svg { width: 26px; height: 20px; fill: currentColor; }
 .grip:hover { background: var(--hover); }
-#view li:not(.task) { padding-right: 48px; }
-#view li:not(.task) > .grip { position: absolute; right: 0; top: -3px; margin: 0; }
+/* computer: the grip sits at the far left, just before the box or the bullet */
+#view li > .grip, #view li.task > .task-row > .grip { position: absolute; margin: 0; }
+#view li:not(.task) > .grip { left: calc(-1.5em - 46px); top: -4px; }
+#view li.task > .task-row > .grip { left: -46px; top: 1px; }
+@media (min-width: 860px) and (max-width: 1149px) { #view { padding-left: 50px; } }
 #view li:hover > .grip, #view li:hover > .task-row > .grip, #view li.dragging .grip { opacity: .75; }
 /* touch screens: no grips — hold an item to drag it */
 @media (pointer: coarse) {
   .grip { display: none !important; }
-  #view li:not(.task) { padding-right: 0; }
+  #view { padding-left: 20px !important; }
   #view li { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
 #view li.dragging { z-index: 5; background: var(--card); border-radius: 10px; box-shadow: var(--shadow); transition: none; }

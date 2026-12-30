@@ -2438,6 +2438,19 @@ $('#view').addEventListener('keydown', e => {
     e.preventDefault();
     if (!text.trim()) { finishInline(); return; } // Enter on an empty item: the list ends here
     inl = null;
+    if (caret === 0) { // at the very start: a new empty item goes above, the item keeps its tick and moves down
+      editBody(body => {
+        const lines = body.split('\n');
+        const above = prefix.replace(/\[(x|X)\]/, '[ ]');
+        const m = prefix.match(/^(\s*)(\d+)([.)])/);
+        lines[line] = (m ? prefix.replace(/^(\s*)\d+/, '$1' + (+m[2] + 1)) : prefix) + text;
+        lines.splice(line, 0, above);
+        return lines.join('\n');
+      });
+      renderNote();
+      startInlineAt(line + 1, 0);
+      return;
+    }
     let at = -1;
     editBody(body => {
       const lines = body.split('\n');
